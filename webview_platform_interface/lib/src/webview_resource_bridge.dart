@@ -68,7 +68,8 @@ mixin WebViewResourceControllerMixin on PlatformWebViewController {
   Uri? getResourceUri(String path) => resourceBridge.getResourceUri(path);
 
   /// Called by native controllers before releasing their WebView.
-  Future<void>? disposeResourceBridge() => _resourceBridge?.close();
+  Future<void>? disposeResourceBridge() =>
+      _resourceBridge?.close(waitForStreams: false);
 }
 
 /// Bounded request/body transport used by native platform implementations.
@@ -134,11 +135,16 @@ class WebViewResourceBridge {
   late final MethodChannel _channel;
   late Uri _baseUri;
   final Map<String, _ResourceBody> _requests = <String, _ResourceBody>{};
+  // A file can still be closing after its request leaves the active map.
+  final Set<Future<void>> _fileReleases = <Future<void>>{};
   WebViewResourceDelegate? _delegate;
   Duration? _configurationTimeout;
   Future<void> _updates = Future<void>.value();
   final Completer<void> _closedSignal = Completer<void>();
-  bool _closed = false;
+  Future<void>? _closeFuture;
+  Future<void>? _fileCloseFuture;
+
+  bool get _closed => _closedSignal.isCompleted;
 
   Duration get _delegateTimeout => _delegate?.requestTimeout ?? requestTimeout;
 
@@ -234,20 +240,26 @@ class WebViewResourceBridge {
     });
   }
 
-  Future<void> close() async {
-    if (_closed) return;
-    _closed = true;
-    _closedSignal.complete();
-    _delegate = null;
-    _channelFinalizer.detach(this);
-    _channel.setMethodCallHandler(null);
-    await _cancelAll();
+  /// Stops new requests and starts cancelling every outstanding body.
+  /// Session disposal waits for owned file handles because an application
+  /// stream's cancellation callback may itself await session disposal.
+  Future<void> close({bool waitForStreams = true}) {
+    final cleanup = _closeFuture ??= Future<void>.sync(() {
+      _closedSignal.complete();
+      _delegate = null;
+      _channelFinalizer.detach(this);
+      _channel.setMethodCallHandler(null);
+      final filesClosed = Future.wait<void>(_fileReleases);
+      _fileCloseFuture = filesClosed;
+      return Future.wait<void>([_cancelAll(), filesClosed]);
+    });
+    return waitForStreams ? cleanup : (_fileCloseFuture ?? cleanup);
   }
 
-  Future<void> _cancelAll() async {
+  Future<void> _cancelAll() {
     final bodies = _requests.values.toList();
     _requests.clear();
-    await Future.wait(bodies.map((body) => body.close()));
+    return Future.wait<void>(bodies.map((body) => body.close()));
   }
 
   Future<Object?> _handleCall(MethodCall call) async {
@@ -442,14 +454,24 @@ class WebViewResourceBridge {
       }
       var offset = 0;
       if (response.filePath != null) {
-        body.file = await ResourceFile.open(response.filePath!);
-        length = body.file!.length;
+        final file = await ResourceFile.open(response.filePath!);
+        if (body.closed) {
+          await file.close();
+          return _emptyResponse(404);
+        }
+        body.file = file;
+        final released = body.fileReleased;
+        final files = _fileReleases;
+        files.add(released);
+        unawaited(
+          released.then<void>((_) {
+            files.remove(released);
+          }),
+        );
+        length = await body.readFileLength();
+        if (body.closed) return _emptyResponse(404);
       } else if (response.bytes != null) {
         body.bytes = response.bytes;
-      }
-      if (body.closed) {
-        await body.file?.close();
-        return _emptyResponse(404);
       }
       if (status == 200 && response.stream == null) {
         responseHeaders['accept-ranges'] = 'bytes';
@@ -491,7 +513,8 @@ class WebViewResourceBridge {
         _forgetRequest(id, body);
         await body.close();
       } else if (body.file != null) {
-        await body.file!.seek(offset);
+        await body.seekFile(offset);
+        if (body.closed) return _emptyResponse(404);
       } else if (response.stream != null) {
         body.startStream(response.stream!);
       }
@@ -615,7 +638,26 @@ class _ResourceBody {
   bool reading = false;
   bool closed = false;
   final Completer<void> cancelled = Completer<void>();
-  Future<void> fileRead = Future<void>.value();
+  late final Completer<void> _fileReleased = Completer<void>();
+  Future<void> _fileOperation = Future<void>.value();
+
+  Future<void> get fileReleased => _fileReleased.future;
+
+  Future<T> _withFile<T>(
+    Future<T> Function(ResourceFile file) operation,
+  ) async {
+    final finished = Completer<void>();
+    _fileOperation = finished.future;
+    try {
+      return await operation(file!);
+    } finally {
+      finished.complete();
+    }
+  }
+
+  Future<int> readFileLength() => _withFile((file) => file.length());
+
+  Future<void> seekFile(int offset) => _withFile((file) => file.seek(offset));
 
   Future<void> discardStream(Stream<List<int>> stream) async {
     if (identical(discardedStream, stream)) return;
@@ -647,13 +689,7 @@ class _ResourceBody {
     count = min(count, remaining ?? count);
     Uint8List data;
     if (file != null) {
-      final finished = Completer<void>();
-      fileRead = finished.future;
-      try {
-        data = await file!.read(count);
-      } finally {
-        finished.complete();
-      }
+      data = await _withFile((file) => file.read(count));
     } else if (bytes != null) {
       data = Uint8List.sublistView(
         bytes!,
@@ -699,6 +735,8 @@ class _ResourceBody {
     if (closed) return;
     closed = true;
     cancelled.complete();
+    // Publish cancellation before stream cleanup can call back into the owner.
+    await cancelled.future;
     try {
       await iterator?.cancel().timeout(cleanupTimeout);
       if (unstartedStream != null) {
@@ -707,13 +745,15 @@ class _ResourceBody {
     } catch (error) {
       WebViewResourceBridge._log(error);
     } finally {
-      // A pending file read must finish before its handle is closed.
+      // Pending file operations must finish before the handle is closed.
       if (file != null) {
         try {
-          await fileRead;
+          await _fileOperation;
           await file!.close();
         } catch (_) {
           // A cancellation can race with file preparation or native disposal.
+        } finally {
+          _fileReleased.complete();
         }
       }
       bytes = null;

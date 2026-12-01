@@ -12,21 +12,15 @@ Future<ResourceFile> openResourceFile(String path) async {
       'A resource file must be absolute.',
     );
   }
-  final handle = await file.open();
-  try {
-    return _ResourceFile(handle, await handle.length());
-  } catch (_) {
-    await handle.close();
-    rethrow;
-  }
+  return _ResourceFile(await file.open());
 }
 
 class _ResourceFile implements ResourceFile {
-  _ResourceFile(this.handle, this.length);
+  _ResourceFile(this.handle);
 
   final RandomAccessFile handle;
   @override
-  final int length;
+  Future<int> length() => handle.length();
   @override
   Future<void> seek(int offset) async => handle.setPosition(offset);
   @override

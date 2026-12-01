@@ -693,6 +693,85 @@ void main() {
     },
   );
 
+  for (final (operation, trigger) in [
+    ('seek', 'session close'),
+    ('seek', 'request cancellation'),
+    ('seek', 'delegate removal'),
+    ('length', 'session close'),
+  ]) {
+    test('closing waits for file $operation after $trigger', () async {
+      final handle = _PendingFileHandle(pauseLength: operation == 'length');
+      addTearDown(() {
+        if (!handle.proceed.isCompleted) handle.proceed.complete();
+      });
+      await serve(
+        (_) => WebViewResourceResponse.file(
+          '/fixture.bin',
+          mimeType: 'application/octet-stream',
+        ),
+      );
+      final opening = IOOverrides.runZoned(
+        () => open(headers: {'range': 'bytes=2-3'}),
+        createFile: (_) => _TestFile(Future.value(handle)),
+      );
+      await handle.started.future.timeout(const Duration(seconds: 1));
+      final cancellation = switch (trigger) {
+        'request cancellation' => native('cancel', {'id': 'one'}),
+        'delegate removal' => bridge.update(null),
+        _ => null,
+      };
+      await Future<void>.delayed(Duration.zero);
+
+      var finished = false;
+      final closing = bridge
+          .close(waitForStreams: false)
+          .then<void>((_) => finished = true);
+      await Future<void>.delayed(Duration.zero);
+      final finishedBeforeFileOperation = finished;
+      handle.proceed.complete();
+      await closing.timeout(const Duration(seconds: 1));
+      expect(finishedBeforeFileOperation, isFalse);
+      expect(handle.closed, isTrue);
+      await cancellation?.timeout(const Duration(seconds: 1));
+      expect((await opening)['statusCode'], 404);
+    });
+  }
+
+  test('a file opened after session closure is released immediately', () async {
+    final handle = _PendingFileHandle(pauseLength: true);
+    final openingStarted = Completer<void>();
+    final pendingHandle = Completer<RandomAccessFile>();
+    addTearDown(() {
+      if (!pendingHandle.isCompleted) pendingHandle.complete(handle);
+      if (!handle.proceed.isCompleted) handle.proceed.complete();
+    });
+    await serve(
+      (_) => WebViewResourceResponse.file(
+        '/fixture.bin',
+        mimeType: 'application/octet-stream',
+      ),
+    );
+    final opening = IOOverrides.runZoned(
+      () => open(),
+      createFile: (_) {
+        openingStarted.complete();
+        return _TestFile(pendingHandle.future);
+      },
+    );
+    await openingStarted.future.timeout(const Duration(seconds: 1));
+    await bridge
+        .close(waitForStreams: false)
+        .timeout(const Duration(seconds: 1));
+    pendingHandle.complete(handle);
+
+    expect(
+      (await opening.timeout(const Duration(seconds: 1)))['statusCode'],
+      404,
+    );
+    expect(handle.closed, isTrue);
+    expect(handle.started.isCompleted, isFalse);
+  });
+
   test(
     'closing cancels native configuration and queued delegate updates',
     () async {
@@ -719,4 +798,52 @@ void main() {
       await expectLater(bridge.update(null), throwsStateError);
     },
   );
+}
+
+class _TestFile extends Fake implements File {
+  _TestFile(this.handle);
+
+  final Future<RandomAccessFile> handle;
+
+  @override
+  bool get isAbsolute => true;
+
+  @override
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) => handle;
+}
+
+class _PendingFileHandle extends Fake implements RandomAccessFile {
+  _PendingFileHandle({required this.pauseLength});
+
+  final bool pauseLength;
+  final started = Completer<void>();
+  final proceed = Completer<void>();
+  var closed = false;
+
+  Future<void> _pause() {
+    started.complete();
+    return proceed.future;
+  }
+
+  @override
+  Future<int> length() async {
+    if (pauseLength) await _pause();
+    return 4;
+  }
+
+  @override
+  Future<RandomAccessFile> setPosition(int position) async {
+    if (!pauseLength) await _pause();
+    return this;
+  }
+
+  @override
+  Future<void> close() async {
+    if (started.isCompleted && !proceed.isCompleted) {
+      throw const FileSystemException(
+        'An async operation is currently pending',
+      );
+    }
+    closed = true;
+  }
 }
