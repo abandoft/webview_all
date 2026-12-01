@@ -1,3 +1,11 @@
+## 1.5.3
+
+* Fix navigation hangs when an Android WebView session ends.
+* Cancel app-handled resource requests when the Android WebView renderer exits.
+* Preserve Android WebView renderer exit notifications during session cleanup.
+* Fix resource stream cleanup stalling WebView session closure.
+* Fix files being left open when a resource request is cancelled.
+
 ## 1.5.2
 
 * Fix a potential app crash when the Android WebView renderer exits.
