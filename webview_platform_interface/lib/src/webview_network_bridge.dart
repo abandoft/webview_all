@@ -218,7 +218,9 @@ mixin WebViewNetworkControllerMixin on PlatformWebViewController {
     if (_networkBridges.isEmpty) return null;
     final bridges = _networkBridges.toList();
     _networkBridges.clear();
-    return Future.wait(bridges.map((v) => v.close())).then<void>((_) {});
+    return Future.wait<void>(
+      bridges.map((bridge) => bridge.close(waitForStreams: false)),
+    );
   }
 }
 

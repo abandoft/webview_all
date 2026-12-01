@@ -481,6 +481,52 @@ void main() {
   );
 
   test(
+    'disposing a network bridge releases the controller during stream cleanup',
+    () async {
+      final controller = _Controller();
+      final cancelling = Completer<void>();
+      final finishCancellation = Completer<void>();
+      final stream = StreamController<List<int>>(
+        onCancel: () {
+          cancelling.complete();
+          return finishCancellation.future;
+        },
+      );
+      addTearDown(() async {
+        if (!finishCancellation.isCompleted) finishCancellation.complete();
+        await stream.close();
+      });
+      await controller.setRequestDelegate(
+        WebViewRequestDelegate(
+          urlPatterns: ['https://example.test/*'],
+          onRequest: (_) => WebViewRequestDecision.respond(
+            WebViewResourceResponse.stream(
+              stream.stream,
+              mimeType: 'application/octet-stream',
+            ),
+          ),
+        ),
+      );
+      final bridge = controller.bridge('http');
+      expect(
+        (await open(bridge, 'one', 'https://example.test/'))['statusCode'],
+        200,
+      );
+
+      var drained = false;
+      final drain = bridge.close().then((_) => drained = true);
+      await cancelling.future.timeout(const Duration(seconds: 1));
+      await controller.disposeNetworkBridges()!.timeout(
+        const Duration(seconds: 1),
+      );
+      expect(drained, isFalse);
+      finishCancellation.complete();
+      await drain.timeout(const Duration(seconds: 1));
+      expect(drained, isTrue);
+    },
+  );
+
+  test(
     'pending native requests are cancelled during controller disposal',
     () async {
       final controller = _Controller();
