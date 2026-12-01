@@ -350,15 +350,22 @@ abstract class PlatformWebViewController extends PlatformInterface {
   }
 
   @protected
+  void finishFullscreenOnProcessFailure() {
+    unawaited(notifyFullscreenExited());
+  }
+
+  @protected
   Future<void> notifyProcessFailed(WebViewProcessFailure failure) async {
+    // Fullscreen cleanup can close the session from an application callback.
+    final callback = _onProcessFailed;
     if (failure.recovery != WebViewProcessRecovery.none) {
       _cancelPageCaptures();
       cancelJavaScriptHandlerCalls();
-      unawaited(notifyFullscreenExited());
+      finishFullscreenOnProcessFailure();
     }
     try {
-      if (_onProcessFailed != null) {
-        await _onProcessFailed!(failure);
+      if (callback != null) {
+        await callback(failure);
       } else {
         debugPrint(
           'webview_all: ${failure.kind.name}; recovery: ${failure.recovery.name}. ${failure.description ?? ''}',

@@ -405,6 +405,12 @@ class AndroidWebViewController extends PlatformWebViewController
   }
 
   @override
+  void finishFullscreenOnProcessFailure() {
+    _finishCustomView();
+    super.finishFullscreenOnProcessFailure();
+  }
+
+  @override
   Future<void> setFullscreenDelegate(WebViewFullscreenDelegate? delegate) =>
       updateFullscreenDelegate(delegate);
 
@@ -526,7 +532,7 @@ class AndroidWebViewController extends PlatformWebViewController
   Future<void> _handleRendererExit(bool? didCrash) async {
     if (_javaScriptSessionError != null) return;
     _endJavaScriptSession('The Android WebView renderer exited.');
-    _finishCustomView();
+    unawaited(_closeRequestBridges());
     await notifyProcessFailed(
       WebViewProcessFailure(
         kind: WebViewProcessFailureKind.rendererExited,
@@ -1123,6 +1129,11 @@ class AndroidWebViewController extends PlatformWebViewController
       <Completer<String?>>{};
   final Set<String> _userScriptIdentifiers = <String>{};
   late final Future<void> _asyncJavaScriptBridgeReady;
+  final Completer<void> _javaScriptSessionEnded = Completer<void>();
+  late final Future<void> _navigationBridgeReady = Future.any<void>([
+    _asyncJavaScriptBridgeReady,
+    _javaScriptSessionEnded.future,
+  ]);
   JavaScriptExecutionException? _javaScriptSessionError;
   late final VoidCallback _navigationStartCallback = withWeakReferenceTo(this, (
     WeakReference<AndroidWebViewController> weakReference,
@@ -1540,6 +1551,18 @@ class AndroidWebViewController extends PlatformWebViewController
     return _offscreenCloseFuture ??= _closeOffscreenWebView();
   }
 
+  Future<void>? _networkBridgesCloseFuture;
+
+  Future<void> _closeRequestBridges() {
+    // Network disposal detaches the bridges, so preserve its pending cleanup.
+    final network = _networkBridgesCloseFuture ??= disposeNetworkBridges();
+    final resources = disposeResourceBridge();
+    return Future.wait<void>([
+      if (network != null) network,
+      if (resources != null) resources,
+    ]);
+  }
+
   Future<void> _closeOffscreenWebView() async {
     _endJavaScriptSession('The offscreen WebView session was closed.');
     if (_exitCustomView != null) await exitFullscreen();
@@ -1555,10 +1578,7 @@ class AndroidWebViewController extends PlatformWebViewController
     _newWindowDelegate = null;
     _onWindowCloseRequested = null;
     disposeJavaScriptHandlers();
-    final networkDisposal = disposeNetworkBridges();
-    if (networkDisposal != null) await networkDisposal;
-    final resourceDisposal = disposeResourceBridge();
-    if (resourceDisposal != null) await resourceDisposal;
+    await _closeRequestBridges();
     _downloadDelegateGeneration++;
     _downloadDelegateCancelled.complete();
     _downloadDelegate = null;
@@ -1754,7 +1774,7 @@ class AndroidWebViewController extends PlatformWebViewController
     _invalidateAndroidNavigationPolicy(_navigationLoadRequest);
     prepareJavaScriptForNavigation();
     _cancelPendingAsyncJavaScriptInvocations();
-    await _asyncJavaScriptBridgeReady;
+    await _navigationBridgeReady;
     _checkJavaScriptSession();
   }
 
@@ -1782,10 +1802,13 @@ class AndroidWebViewController extends PlatformWebViewController
   }
 
   void _endJavaScriptSession(String message) {
-    final error = _javaScriptSessionError ??= JavaScriptExecutionException(
+    if (_javaScriptSessionError != null) return;
+    final error = JavaScriptExecutionException(
       name: 'AbortError',
       message: message,
     );
+    _javaScriptSessionError = error;
+    _javaScriptSessionEnded.complete();
     _cancelPendingAsyncJavaScriptInvocations(error);
     for (final evaluation in _pendingJavaScriptEvaluations) {
       evaluation.completeError(error);
