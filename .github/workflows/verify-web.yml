@@ -58,5 +58,19 @@ jobs:
           flutter pub get
           flutter build web
 
+      - name: Test iframe navigation in a release build
+        if: matrix.flutter == '3.44.x'
+        working-directory: webview_all/example
+        timeout-minutes: 8
+        run: |
+          "$CHROMEWEBDRIVER/chromedriver" --port=4444 &
+          chromedriver_pid=$!
+          trap 'kill "$chromedriver_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --retry 5 --retry-connrefused --retry-delay 1 http://127.0.0.1:4444/status > /dev/null
+          flutter drive -d web-server --release --headless --no-pub \
+            --no-web-resources-cdn \
+            --driver=test_driver/integration_test.dart \
+            --target=integration_test/web_navigation_test.dart
+
       - name: Verify coexistence with the official Web plugin
         run: tool/test_plugin_coexistence.sh web
