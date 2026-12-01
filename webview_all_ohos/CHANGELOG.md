@@ -5,6 +5,8 @@
 * Preserve Android WebView renderer exit notifications during session cleanup.
 * Fix resource stream cleanup stalling WebView session closure.
 * Fix files being left open when a resource request is cancelled.
+* Fix JavaScript execution and scrolling in sandboxed HTML on Web.
+* Fix missing page completion callbacks on Web.
 
 ## 1.5.2
 
