@@ -777,10 +777,9 @@ class WebWebViewController extends PlatformWebViewController {
         'The isolated frame returned an invalid scroll position.',
       );
     }
-    _requireAccessibleContentWindow(
+    throw UnsupportedError(
       'Reading scroll position is only supported for controllable iframe content.',
     );
-    throw StateError('Unreachable.');
   }
 
   @override
@@ -797,7 +796,7 @@ class WebWebViewController extends PlatformWebViewController {
       );
       return;
     }
-    _requireAccessibleContentWindow(
+    throw UnsupportedError(
       'Scrolling iframe content is only supported for controllable iframe content.',
     );
   }
@@ -816,23 +815,9 @@ class WebWebViewController extends PlatformWebViewController {
       );
       return;
     }
-    _requireAccessibleContentWindow(
+    throw UnsupportedError(
       'Scrolling iframe content is only supported for controllable iframe content.',
     );
-  }
-
-  web.Window _requireAccessibleContentWindow(String message) {
-    try {
-      final web.Window? window = _webWebViewParams.iFrame.contentWindow;
-      if (window == null) {
-        throw UnsupportedError(message);
-      }
-      // Probe a property that is blocked for cross-origin frames.
-      window.scrollX;
-      return window;
-    } catch (_) {
-      throw UnsupportedError(message);
-    }
   }
 
   web.Document? _tryReadContentDocument() {
@@ -844,16 +829,8 @@ class WebWebViewController extends PlatformWebViewController {
   }
 
   web.Window? _tryReadAccessibleContentWindow() {
-    try {
-      final web.Window? window = _webWebViewParams.iFrame.contentWindow;
-      if (window == null) {
-        return null;
-      }
-      window.scrollX;
-      return window;
-    } catch (_) {
-      return null;
-    }
+    // contentWindow can return a WindowProxy even if the DOM is inaccessible.
+    return _tryReadContentDocument()?.defaultView;
   }
 
   void _resetIsolatedBridge() {
@@ -890,20 +867,35 @@ class WebWebViewController extends PlatformWebViewController {
   }
 
   void _installCurrentDocumentHooks() {
-    _applyScrollBarStyle();
+    // DOM hooks can fail independently of the load or isolated bridge.
+    void install(String feature, void Function() hook) {
+      try {
+        hook();
+      } catch (error) {
+        debugPrint(
+          'webview_all_web: failed to install $feature in the current '
+          'document: $error',
+        );
+      }
+    }
+
+    install('scrollbar styling', _applyScrollBarStyle);
     _installJavaScriptChannels();
     _installConsoleMessageHook();
     _installJavaScriptAlertDialogHook();
     _installJavaScriptConfirmDialogHook();
     _installJavaScriptTextInputDialogHook();
-    _installPlatformPermissionRequestHook();
-    _attachScrollListenerToCurrentWindow();
-    _bindTitleObserver();
+    install(
+      'platform permission forwarding',
+      _installPlatformPermissionRequestHook,
+    );
+    install('scroll listener', _attachScrollListenerToCurrentWindow);
+    install('title observer', _bindTitleObserver);
   }
 
   void _refreshAccessibleDocumentIdentity() {
-    final web.Window? window = _tryReadAccessibleContentWindow();
     final web.Document? document = _tryReadContentDocument();
+    final web.Window? window = document?.defaultView;
     if (window == null || document == null) {
       return;
     }
@@ -1459,7 +1451,7 @@ class WebWebViewController extends PlatformWebViewController {
       );
       return;
     }
-    _requireAccessibleContentWindow(
+    throw UnsupportedError(
       'Running JavaScript is only supported for controllable iframe content.',
     );
   }
@@ -1486,10 +1478,9 @@ class WebWebViewController extends PlatformWebViewController {
       }
       return result;
     }
-    _requireAccessibleContentWindow(
+    throw UnsupportedError(
       'Running JavaScript is only supported for controllable iframe content.',
     );
-    throw StateError('Unreachable.');
   }
 
   @override
@@ -1550,10 +1541,9 @@ class WebWebViewController extends PlatformWebViewController {
         throw JavaScriptExecutionException(message: error.toString());
       }
     }
-    _requireAccessibleContentWindow(
+    throw UnsupportedError(
       'Running JavaScript is only supported for controllable iframe content.',
     );
-    throw StateError('Unreachable.');
   }
 
   @override
@@ -2393,8 +2383,7 @@ ${params.functionBody}
     }
 
     _updateJavaScriptDialogBridge();
-    final web.Window? window = _tryReadAccessibleContentWindow();
-    if (window == null) {
+    if (_tryReadAccessibleContentWindow() == null) {
       if (_hasIsolatedBridge) {
         _logLimitationOnce(
           'isolated-confirm-dialog',
@@ -2404,7 +2393,7 @@ ${params.functionBody}
       }
       return;
     }
-    window.evaluateJavaScript('''
+    _installScriptBestEffort('JavaScript confirm forwarding', '''
       (function() {
         if (window.__webviewAllConfirmDialogHookInstalled) {
           return;
@@ -2434,8 +2423,7 @@ ${params.functionBody}
     }
 
     _updateJavaScriptDialogBridge();
-    final web.Window? window = _tryReadAccessibleContentWindow();
-    if (window == null) {
+    if (_tryReadAccessibleContentWindow() == null) {
       if (_hasIsolatedBridge) {
         _logLimitationOnce(
           'isolated-prompt-dialog',
@@ -2445,7 +2433,7 @@ ${params.functionBody}
       }
       return;
     }
-    window.evaluateJavaScript('''
+    _installScriptBestEffort('JavaScript prompt forwarding', '''
       (function() {
         if (window.__webviewAllTextInputDialogHookInstalled) {
           return;
