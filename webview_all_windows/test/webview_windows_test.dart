@@ -3478,31 +3478,168 @@ void main() {
     );
   });
 
-  test('clears managed local mappings before remote navigation', () async {
+  test('keeps a stable virtual host for each local folder', () async {
     final mappings = <WindowsVirtualHostMappingData>[];
     final clearedHosts = <String>[];
+    final loadUrls = <String>[];
     _mockWindowsWebViewCreation(
       onSetVirtualHostNameMapping: mappings.add,
       onClearVirtualHostNameMapping: clearedHosts.add,
+      onLoadUrl: loadUrls.add,
     );
     final Directory tempDir = Directory.systemTemp.createTempSync(
       'webview_all_windows_mapping_test_',
     );
     addTearDown(() => tempDir.deleteSync(recursive: true));
-    final File file = File('${tempDir.path}/index.html')
-      ..writeAsStringSync('<html></html>');
+    final File first = File('${tempDir.path}/first/index.html')
+      ..createSync(recursive: true);
+    final File second = File('${tempDir.path}/second/index.html')
+      ..createSync(recursive: true);
     final controller = _createWindowsController(
       const PlatformWebViewControllerCreationParams(),
     );
 
-    await controller.loadFile(file.absolute.path);
+    await controller.loadFile(first.path);
+    await controller.loadFile(second.path);
     await controller.loadRequest(
       LoadRequestParams(uri: Uri.parse('https://example.test/remote')),
     );
+    await controller.loadHtmlString('<p>Inline page</p>');
+    await controller.loadFile(first.path);
 
-    expect(mappings, hasLength(1));
-    expect(clearedHosts, <String>[mappings.single.hostName]);
+    expect(mappings, hasLength(2));
+    expect(mappings[0].hostName, isNot(mappings[1].hostName));
+    expect(loadUrls.map((url) => Uri.parse(url).host), [
+      mappings[0].hostName,
+      mappings[1].hostName,
+      mappings[0].hostName,
+    ]);
+    expect(clearedHosts, isEmpty);
   });
+
+  test('does not retain virtual hosts for denied local loads', () async {
+    final requestedHosts = <String>[];
+    final mappings = <WindowsVirtualHostMappingData>[];
+    final loadUrls = <String>[];
+    _mockWindowsWebViewCreation(
+      onSetVirtualHostNameMapping: mappings.add,
+      onLoadUrl: loadUrls.add,
+    );
+    final directory = Directory.systemTemp.createTempSync(
+      'webview_all_mapping_',
+    );
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final file = File('${directory.path}/index.html')..createSync();
+    final controller = _createWindowsController(
+      const PlatformWebViewControllerCreationParams(),
+    );
+    final delegate = WindowsNavigationDelegate(
+      const PlatformNavigationDelegateCreationParams(),
+    );
+    var decision = NavigationDecision.prevent;
+    await delegate.setOnNavigationRequest((request) {
+      requestedHosts.add(Uri.parse(request.url).host);
+      return decision;
+    });
+    await controller.setPlatformNavigationDelegate(delegate);
+
+    await controller.loadFile(file.path);
+    expect(mappings, isEmpty);
+    expect(loadUrls, isEmpty);
+
+    decision = NavigationDecision.navigate;
+    await controller.loadFile(file.path);
+    expect(requestedHosts, hasLength(2));
+    expect(requestedHosts.first, isNot(requestedHosts.last));
+    expect(mappings.single.hostName, requestedHosts.last);
+    expect(Uri.parse(loadUrls.single).host, requestedHosts.last);
+  });
+
+  test('retries a failed virtual host registration with a new host', () async {
+    final loadUrls = <String>[];
+    final hosts = <String>[];
+    _mockWindowsWebViewCreation(onLoadUrl: loadUrls.add);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMessageHandler(_hostApiChannel('setVirtualHostNameMapping'), (
+          message,
+        ) async {
+          final args = _decodePigeonArgs(message);
+          hosts.add((args[1]! as WindowsVirtualHostMappingData).hostName);
+          if (hosts.length == 1) {
+            return WindowsWebViewHostApi.pigeonChannelCodec.encodeMessage([
+              'method_failed',
+              'Mapping failed.',
+              null,
+            ]);
+          }
+          return _encodePigeonSuccess();
+        });
+    final directory = Directory.systemTemp.createTempSync(
+      'webview_all_mapping_',
+    );
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final file = File('${directory.path}/index.html')..createSync();
+    final controller = _createWindowsController(
+      const PlatformWebViewControllerCreationParams(),
+    );
+
+    await expectLater(
+      controller.loadFile(file.path),
+      throwsA(isA<PlatformException>()),
+    );
+    expect(loadUrls, isEmpty);
+    await controller.loadFile(file.path);
+
+    expect(hosts, hasLength(2));
+    expect(hosts.first, isNot(hosts.last));
+    expect(Uri.parse(loadUrls.single).host, hosts.last);
+  });
+
+  test(
+    'shares a pending mapping between local loads in the same folder',
+    () async {
+      final started = Completer<void>();
+      final finish = Completer<void>();
+      final nextRequested = Completer<void>();
+      final loadUrls = <String>[];
+      var mappingCount = 0;
+      _mockWindowsWebViewCreation(
+        onLoadUrl: loadUrls.add,
+        onSetVirtualHostNameMapping: (_) async {
+          mappingCount += 1;
+          if (!started.isCompleted) started.complete();
+          await finish.future;
+        },
+      );
+      final directory = Directory.systemTemp.createTempSync(
+        'webview_all_mapping_',
+      );
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final first = File('${directory.path}/first.html')..createSync();
+      final second = File('${directory.path}/second.html')..createSync();
+      final controller = _createWindowsController(
+        const PlatformWebViewControllerCreationParams(),
+      );
+      final delegate = WindowsNavigationDelegate(
+        const PlatformNavigationDelegateCreationParams(),
+      );
+      await delegate.setOnNavigationRequest((request) {
+        if (request.url.endsWith('/second.html')) nextRequested.complete();
+        return NavigationDecision.navigate;
+      });
+      await controller.setPlatformNavigationDelegate(delegate);
+
+      final firstLoad = controller.loadFile(first.path);
+      await started.future;
+      final secondLoad = controller.loadFile(second.path);
+      await nextRequested.future;
+      finish.complete();
+      await Future.wait([firstLoad, secondLoad]);
+
+      expect(mappingCount, 1);
+      expect(Uri.parse(loadUrls.single).path, '/second.html');
+    },
+  );
 
   test('rejects relative file paths and traversing asset keys', () async {
     final controller = _createWindowsController(
@@ -3596,7 +3733,7 @@ void _mockWindowsWebViewCreation({
   void Function(WindowsLoadRequestData request)? onLoadRequest,
   void Function(String url)? onLoadUrl,
   void Function(String content)? onLoadStringContent,
-  void Function(WindowsVirtualHostMappingData mapping)?
+  FutureOr<void> Function(WindowsVirtualHostMappingData mapping)?
   onSetVirtualHostNameMapping,
   void Function(String hostName)? onClearVirtualHostNameMapping,
   String? Function(String script)? onAddScript,
@@ -3707,7 +3844,7 @@ void _mockWindowsWebViewCreation({
     _hostApiChannel('setVirtualHostNameMapping'),
     (ByteData? message) async {
       final args = _decodePigeonArgs(message);
-      onSetVirtualHostNameMapping?.call(
+      await onSetVirtualHostNameMapping?.call(
         args[1]! as WindowsVirtualHostMappingData,
       );
       return _encodePigeonSuccess();

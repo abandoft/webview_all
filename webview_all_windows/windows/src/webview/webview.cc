@@ -2494,17 +2494,16 @@ bool Webview::Resume() {
   return webview->Resume() == S_OK;
 }
 
-bool Webview::SetVirtualHostNameMapping(
+HRESULT Webview::SetVirtualHostNameMapping(
     const std::string &hostName, const std::string &path,
     WebviewHostResourceAccessKind accessKind) {
   if (!IsValid()) {
-    return false;
+    return E_UNEXPECTED;
   }
 
-  wil::com_ptr<ICoreWebView2_3> webview;
-  webview = webview_.query<ICoreWebView2_3>();
+  auto webview = webview_.try_query<ICoreWebView2_3>();
   if (!webview) {
-    return false;
+    return E_NOINTERFACE;
   }
 
   COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND accessKindIntValue =
@@ -2526,15 +2525,14 @@ bool Webview::SetVirtualHostNameMapping(
       accessKindIntValue);
 }
 
-bool Webview::ClearVirtualHostNameMapping(const std::string &hostName) {
+HRESULT Webview::ClearVirtualHostNameMapping(const std::string &hostName) {
   if (!IsValid()) {
-    return false;
+    return E_UNEXPECTED;
   }
 
-  wil::com_ptr<ICoreWebView2_3> webview;
-  webview = webview_.query<ICoreWebView2_3>();
+  auto webview = webview_.try_query<ICoreWebView2_3>();
   if (!webview) {
-    return false;
+    return E_NOINTERFACE;
   }
 
   return webview->ClearVirtualHostNameToFolderMapping(

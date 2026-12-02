@@ -1389,8 +1389,12 @@ WindowsHostApi::SetVirtualHostNameMapping(
   if (!bridge) {
     return InvalidIdError();
   }
-  bridge->SetVirtualHostNameMapping(mapping.host_name(), mapping.path(),
-                                    mapping.access_kind());
+  const HRESULT result = bridge->SetVirtualHostNameMapping(
+      mapping.host_name(), mapping.path(), mapping.access_kind());
+  if (FAILED(result)) {
+    return MethodFailedError("Setting the virtual host folder mapping failed "
+                             "(HRESULT: " + FormatHresult(result) + ").");
+  }
   return std::nullopt;
 }
 
@@ -1401,8 +1405,10 @@ WindowsHostApi::ClearVirtualHostNameMapping(int64_t texture_id,
   if (!bridge) {
     return InvalidIdError();
   }
-  if (!bridge->ClearVirtualHostNameMapping(host_name)) {
-    return MethodFailedError();
+  const HRESULT result = bridge->ClearVirtualHostNameMapping(host_name);
+  if (FAILED(result)) {
+    return MethodFailedError("Clearing the virtual host folder mapping failed "
+                             "(HRESULT: " + FormatHresult(result) + ").");
   }
   return std::nullopt;
 }

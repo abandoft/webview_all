@@ -62,9 +62,10 @@ public:
   bool Suspend();
   bool Resume();
 
-  void SetVirtualHostNameMapping(const std::string &host_name,
-                                 const std::string &path, int64_t access_kind);
-  bool ClearVirtualHostNameMapping(const std::string &host_name);
+  HRESULT SetVirtualHostNameMapping(const std::string &host_name,
+                                   const std::string &path,
+                                   int64_t access_kind);
+  HRESULT ClearVirtualHostNameMapping(const std::string &host_name);
 
   void AddScriptToExecuteOnDocumentCreated(
       const std::string &script,

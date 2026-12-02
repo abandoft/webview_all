@@ -563,6 +563,68 @@ return {
     }
   }, skip: !Platform.isWindows);
 
+  testWidgets('Windows switches between local files and other pages', (
+    tester,
+  ) async {
+    const firstTitle = 'First local file';
+    const secondTitle = 'Second local file';
+    final directory = await Directory.systemTemp.createTemp('webview_file');
+    addTearDown(() => directory.delete(recursive: true));
+    final first = File('${directory.path}/one/index.html');
+    final second = File('${directory.path}/two/index.html');
+    await first.create(recursive: true);
+    await second.create(recursive: true);
+    await first.writeAsString('<title>$firstTitle</title>');
+    await second.writeAsString('<title>$secondTitle</title>');
+    final controller = WebViewController();
+    addTearDown(controller.platform.closeWebViewSession);
+    await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+    var loaded = Completer<String>();
+    await controller.setNavigationDelegate(
+      NavigationDelegate(
+        onPageFinished: (url) {
+          if (!loaded.isCompleted) loaded.complete(url);
+        },
+      ),
+    );
+    await tester.pumpWidget(WebViewWidget(controller: controller));
+
+    Future<String> navigate(Future<void> Function() load) async {
+      loaded = Completer<String>();
+      await load();
+      return loaded.future.timeout(const Duration(seconds: 15));
+    }
+
+    Future<void> navigateToTitle(
+      Future<void> Function() load,
+      String title,
+    ) async {
+      await navigate(load);
+      expect(
+        await controller.runJavaScriptReturningResult('document.title'),
+        title,
+      );
+    }
+
+    await navigateToTitle(() => controller.loadFile(first.path), firstTitle);
+    await navigateToTitle(() => controller.loadFile(second.path), secondTitle);
+    expect(
+      await navigate(() => controller.loadRequest(Uri.parse(primaryUrl))),
+      primaryUrl,
+    );
+    await navigateToTitle(controller.goBack, secondTitle);
+    await controller.runJavaScript('document.title = "Before reload"');
+    await navigateToTitle(controller.reload, secondTitle);
+    await navigateToTitle(controller.goBack, firstTitle);
+    await navigateToTitle(controller.goForward, secondTitle);
+    expect(await navigate(controller.goForward), primaryUrl);
+    await navigateToTitle(() => controller.loadFile(first.path), firstTitle);
+    await navigateToTitle(
+      () => controller.loadHtmlString('<title>Inline HTML</title>'),
+      'Inline HTML',
+    );
+  }, skip: !Platform.isWindows);
+
   testWidgets('Linux only reports actual URL changes', (tester) async {
     final controller = WebViewController();
     addTearDown(controller.platform.closeWebViewSession);

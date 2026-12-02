@@ -1174,14 +1174,14 @@ bool WebviewBridge::Resume() {
   return !UpdateRenderingState().has_value();
 }
 
-void WebviewBridge::SetVirtualHostNameMapping(const std::string &host_name,
-                                              const std::string &path,
-                                              int64_t access_kind) {
-  webview_->SetVirtualHostNameMapping(
+HRESULT WebviewBridge::SetVirtualHostNameMapping(const std::string &host_name,
+                                               const std::string &path,
+                                               int64_t access_kind) {
+  return webview_->SetVirtualHostNameMapping(
       host_name, path, static_cast<WebviewHostResourceAccessKind>(access_kind));
 }
 
-bool WebviewBridge::ClearVirtualHostNameMapping(const std::string &host_name) {
+HRESULT WebviewBridge::ClearVirtualHostNameMapping(const std::string &host_name) {
   return webview_->ClearVirtualHostNameMapping(host_name);
 }
 

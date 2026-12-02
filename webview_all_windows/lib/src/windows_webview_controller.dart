@@ -35,6 +35,13 @@ String _createWindowsVirtualHost(String prefix) {
   return '$prefix-$token.webview.invalid';
 }
 
+class _LocalFolderMapping {
+  _LocalFolderMapping(this.host);
+
+  final String host;
+  Future<void>? registration;
+}
+
 Future<void> _disposeFinalizedWindowsWebView(
   native_webview.WebviewController controller,
 ) async {
@@ -665,7 +672,7 @@ class WindowsWebViewController extends PlatformWebViewController
   final Map<String, String> _userScriptIds = <String, String>{};
   final Map<String, Completer<Object?>> _pendingAsyncJavaScriptInvocations =
       <String, Completer<Object?>>{};
-  final Map<String, String> _virtualHostMappings = <String, String>{};
+  final _localFolderMappings = <(String, String), _LocalFolderMapping>{};
   final List<StreamSubscription<dynamic>> _subscriptions =
       <StreamSubscription<dynamic>>[];
 
@@ -687,8 +694,6 @@ class WindowsWebViewController extends PlatformWebViewController
   final Map<String, Completer<void>> _downloadDecisionCancellations = {};
   WindowsNavigationDelegate? _currentNavigationDelegate;
   Future<void> Function(bool enabled)? _navigationRequestListener;
-  final String _fileVirtualHost = _createWindowsVirtualHost('app-file');
-  final String _assetVirtualHost = _createWindowsVirtualHost('flutter-assets');
   String? _currentUrl;
   String? _pageStartedUrl;
   String? _title;
@@ -830,7 +835,8 @@ class WindowsWebViewController extends PlatformWebViewController
       bool isUserInitiated,
       bool isRedirected,
     ) async {
-      return weakThis.target?._shouldNavigate(url) ?? false;
+      final approval = await weakThis.target?._approveNavigation(url);
+      return approval != null && !approval.isCompleted;
     });
     _webviewController.setJavaScriptDialogRequestedDelegate((
       String dialogType,
@@ -1270,7 +1276,7 @@ class WindowsWebViewController extends PlatformWebViewController
     _javaScriptChannelParams.clear();
     _javaScriptChannelScriptIds.clear();
     _userScriptIds.clear();
-    _virtualHostMappings.clear();
+    _localFolderMappings.clear();
     _onConsoleMessageCallback = null;
     _onJavaScriptAlertDialogCallback = null;
     _onJavaScriptConfirmDialogCallback = null;
@@ -1694,20 +1700,9 @@ class WindowsWebViewController extends PlatformWebViewController
     }
 
     final String resolvedFilePath = file.resolveSymbolicLinksSync();
-    final folderPath = path.dirname(resolvedFilePath);
-    final fileName = path.basename(resolvedFilePath);
-    final url = Uri(
-      scheme: 'https',
-      host: _fileVirtualHost,
-      pathSegments: <String>[fileName],
-    ).toString();
-    if (!await _shouldNavigate(url)) {
-      return;
-    }
-    final cancellation = _navigationPolicyCancelled;
-    await _setVirtualHostMapping(_fileVirtualHost, folderPath);
-    if (cancellation.isCompleted) return;
-    await _webviewController.loadUrl(url);
+    await _loadLocalPage('app-file', path.dirname(resolvedFilePath), <String>[
+      path.basename(resolvedFilePath),
+    ]);
   }
 
   @override
@@ -1738,27 +1733,13 @@ class WindowsWebViewController extends PlatformWebViewController
       );
     }
 
-    final url = Uri(
-      scheme: 'https',
-      host: _assetVirtualHost,
-      pathSegments: assetSegments,
-    ).toString();
-    if (!await _shouldNavigate(url)) {
-      return;
-    }
-    final cancellation = _navigationPolicyCancelled;
-    await _setVirtualHostMapping(_assetVirtualHost, resolvedRootPath);
-    if (cancellation.isCompleted) return;
-    await _webviewController.loadUrl(url);
+    await _loadLocalPage('flutter-assets', resolvedRootPath, assetSegments);
   }
 
   @override
   Future<void> loadHtmlString(String html, {String? baseUrl}) async {
     await _ensureInitialized();
     _cancelNavigationPolicy();
-    final cancellation = _navigationPolicyCancelled;
-    await _clearManagedVirtualHostMappings();
-    if (cancellation.isCompleted) return;
     final content = baseUrl == null ? html : _injectBaseUrl(html, baseUrl);
     await _webviewController.loadStringContent(content);
   }
@@ -1772,7 +1753,8 @@ class WindowsWebViewController extends PlatformWebViewController
       );
     }
 
-    if (!await _shouldNavigate(params.uri.toString())) {
+    final approval = await _approveNavigation(params.uri.toString());
+    if (approval == null || approval.isCompleted) {
       return;
     }
 
@@ -2478,38 +2460,51 @@ ${params.functionBody}
     await _webviewController.setCacheDisabled(disabled);
   }
 
-  Future<void> _setVirtualHostMapping(String host, String folderPath) async {
+  Future<void> _loadLocalPage(
+    String hostPrefix,
+    String folderPath,
+    List<String> pathSegments,
+  ) async {
     final normalizedPath = path.normalize(folderPath);
-    if (_virtualHostMappings[host] == normalizedPath) {
+    // Each folder keeps its own origin for links and history entries during
+    // this WebView session, including after navigating to a remote page.
+    final key = (hostPrefix, normalizedPath);
+    final mapping =
+        _localFolderMappings[key] ??
+        _LocalFolderMapping(_createWindowsVirtualHost(hostPrefix));
+    final url = Uri(
+      scheme: 'https',
+      host: mapping.host,
+      pathSegments: pathSegments,
+    ).toString();
+    final approval = await _approveNavigation(url);
+    if (approval == null || approval.isCompleted) {
       return;
     }
 
-    if (_virtualHostMappings.containsKey(host)) {
-      await _webviewController.removeVirtualHostNameMapping(host);
-      _virtualHostMappings.remove(host);
+    // Cache a new mapping only after navigation is approved.
+    _localFolderMappings[key] = mapping;
+    final registration = mapping.registration ??= _webviewController
+        .addVirtualHostNameMapping(
+          mapping.host,
+          normalizedPath,
+          native_types.WebviewHostResourceAccessKind.deny,
+        );
+    try {
+      await registration;
+    } catch (_) {
+      if (identical(mapping.registration, registration)) {
+        mapping.registration = null;
+        _localFolderMappings.remove(key);
+      }
+      rethrow;
     }
-    await _webviewController.addVirtualHostNameMapping(
-      host,
-      normalizedPath,
-      native_types.WebviewHostResourceAccessKind.deny,
-    );
-    _virtualHostMappings[host] = normalizedPath;
-  }
-
-  Future<void> _clearManagedVirtualHostMappings() async {
-    for (final String host in _virtualHostMappings.keys.toList()) {
-      await _webviewController.removeVirtualHostNameMapping(host);
-      _virtualHostMappings.remove(host);
+    if (!approval.isCompleted) {
+      await _webviewController.loadUrl(url);
     }
   }
 
-  bool _isManagedVirtualHost(String url) {
-    final Uri? uri = Uri.tryParse(url);
-    return uri != null &&
-        (uri.host == _fileVirtualHost || uri.host == _assetVirtualHost);
-  }
-
-  Future<bool> _shouldNavigate(String url) async {
+  Future<Completer<void>?> _approveNavigation(String url) async {
     _cancelNavigationPolicy();
     final cancellation = _navigationPolicyCancelled;
     final callback = _currentNavigationDelegate?._onNavigationRequest;
@@ -2528,10 +2523,9 @@ ${params.functionBody}
               requestName: 'navigation request',
             ),
           ]);
-    if (shouldNavigate && !_isManagedVirtualHost(url)) {
-      await _clearManagedVirtualHostMappings();
-    }
-    return shouldNavigate && !cancellation.isCompleted && !_isDisposed;
+    return shouldNavigate && !cancellation.isCompleted && !_isDisposed
+        ? cancellation
+        : null;
   }
 
   Future<void> _executeScriptBestEffort(String operation, String script) async {

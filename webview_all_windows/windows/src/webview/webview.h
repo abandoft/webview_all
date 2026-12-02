@@ -363,10 +363,10 @@ public:
   void SetJavaScriptDialogCallbacksEnabled(bool alert, bool confirm,
                                            bool prompt);
 
-  bool SetVirtualHostNameMapping(const std::string &hostName,
-                                 const std::string &path,
-                                 WebviewHostResourceAccessKind accessKind);
-  bool ClearVirtualHostNameMapping(const std::string &hostName);
+  HRESULT SetVirtualHostNameMapping(const std::string &hostName,
+                                   const std::string &path,
+                                   WebviewHostResourceAccessKind accessKind);
+  HRESULT ClearVirtualHostNameMapping(const std::string &hostName);
 
   void OnDownloadRequested(DownloadRequestedCallback callback) {
     download_requested_callback_ = std::move(callback);
