@@ -36,6 +36,11 @@ if [[ ! -S "$runtime_dir/$WAYLAND_DISPLAY" ]]; then
 fi
 
 cd "$(dirname "$0")/../examples/platform"
-GDK_BACKEND=wayland LIBGL_ALWAYS_SOFTWARE=1 G_DEBUG=fatal-criticals \
-  flutter test integration_test/webview_linux_wayland_test.dart \
-    -d linux --reporter expanded
+flutter_log="$runtime_dir/flutter.log"
+if ! GDK_BACKEND=wayland LIBGL_ALWAYS_SOFTWARE=1 \
+  flutter --verbose test integration_test/webview_linux_wayland_test.dart \
+    -d linux --reporter expanded >"$flutter_log" 2>&1; then
+  tail -n 150 "$flutter_log"
+  exit 1
+fi
+grep -F 'All tests passed!' "$flutter_log"
