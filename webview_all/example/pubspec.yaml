@@ -38,8 +38,8 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
   web: ^1.1.1
-  webview_all_web: ^1.5.3
-  webview_platform_interface: ^1.5.3
+  webview_all_web: ^1.5.4
+  webview_platform_interface: ^1.5.4
 
 flutter:
   uses-material-design: true
