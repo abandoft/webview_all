@@ -405,4 +405,76 @@ return Promise.all(urls.map(async (url) => {
       html,
     );
   }, timeout: const Timeout(Duration(minutes: 1)));
+
+  testWidgets('a resource can finish after the default deadline', (
+    tester,
+  ) async {
+    final controller = WebViewController();
+    final loaded = Completer<void>();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await controller.platform.closeWebViewSession();
+    });
+
+    const payload = 'Response after 30 seconds';
+    final response = WebViewResourceResponse.bytes(
+      Uint8List.fromList(utf8.encode(payload)),
+      mimeType: 'text/plain',
+    );
+    await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+    await controller.setResourceDelegate(
+      WebViewResourceDelegate(
+        requestTimeout: const Duration(seconds: 45),
+        onRequest: (request) {
+          switch (request.path) {
+            case '/index.html':
+              return WebViewResourceResponse.bytes(
+                Uint8List.fromList(utf8.encode('<!doctype html>')),
+                mimeType: 'text/html',
+              );
+            case '/delayed.txt':
+              // This must cross the default deadline to check the native timer.
+              return Future<WebViewResourceResponse>.delayed(
+                const Duration(seconds: 32),
+                () => response,
+              );
+            default:
+              return null;
+          }
+        },
+      ),
+    );
+    final entry = controller.getResourceUri('index.html')!;
+    await controller.setNavigationDelegate(
+      NavigationDelegate(
+        onPageFinished: (url) {
+          if (url == entry.toString() && !loaded.isCompleted) loaded.complete();
+        },
+      ),
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: WebViewWidget(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await controller.loadRequest(entry);
+    await loaded.future.timeout(const Duration(seconds: 20));
+
+    expect(
+      await controller.callAsyncJavaScript(
+        '''
+const response = await fetch(url);
+if (!response.ok) throw new Error('Resource returned HTTP ' + response.status);
+return await response.text();
+''',
+        arguments: {
+          'url': controller.getResourceUri('delayed.txt')!.toString(),
+        },
+        timeout: const Duration(seconds: 55),
+      ),
+      payload,
+    );
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }
