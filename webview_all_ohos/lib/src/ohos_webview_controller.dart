@@ -2,18 +2,17 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-// The OHOS Flutter SDK exposes these platform view APIs, while upstream
-// Flutter does not.
-// ignore_for_file: cast_to_non_type, undefined_class, undefined_method
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+// Keep Flutter's built-in fullscreen route available on Flutter 3.35.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' show MaterialPageRoute;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:webview_platform_interface/webview_platform_interface.dart';
 
 import 'ohos_webview_proxy.dart';
@@ -2411,51 +2410,34 @@ class OhosWebViewWidget extends PlatformWebViewWidget {
       viewType: ohosWebViewPlatformViewType,
       surfaceFactory:
           (BuildContext context, PlatformViewController controller) {
+            // These platform view APIs are specific to the OHOS Flutter SDK.
+            // ignore: undefined_method
             return OhosViewSurface(
+              // ignore: cast_to_non_type
               controller: controller as OhosViewController,
               gestureRecognizers: _ohosParams.gestureRecognizers,
               hitTestBehavior: PlatformViewHitTestBehavior.opaque,
             );
           },
       onCreatePlatformView: (PlatformViewCreationParams params) {
-        return _initOhosView(
-            params,
-            displayWithHybridComposition:
-                _ohosParams.displayWithHybridComposition,
+        final platformViews = _ohosParams.platformViewsServiceProxy;
+        final createView = _ohosParams.displayWithHybridComposition
+            ? platformViews.initExpensiveOhosView
+            : platformViews.initSurfaceOhosView;
+        return createView(
+            id: params.id,
+            viewType: ohosWebViewPlatformViewType,
+            layoutDirection: _ohosParams.layoutDirection,
+            creationParams: _ohosParams.instanceManager.getIdentifier(
+              (_ohosParams.controller as OhosWebViewController)._webView,
+            ),
+            creationParamsCodec: const StandardMessageCodec(),
+            onFocus: () => params.onFocusChanged(true),
           )
           ..addOnPlatformViewCreatedListener(params.onPlatformViewCreated)
           ..create();
       },
     );
-  }
-
-  OhosViewController _initOhosView(
-    PlatformViewCreationParams params, {
-    required bool displayWithHybridComposition,
-  }) {
-    if (displayWithHybridComposition) {
-      return _ohosParams.platformViewsServiceProxy.initExpensiveOhosView(
-        id: params.id,
-        viewType: ohosWebViewPlatformViewType,
-        layoutDirection: _ohosParams.layoutDirection,
-        creationParams: _ohosParams.instanceManager.getIdentifier(
-          (_ohosParams.controller as OhosWebViewController)._webView,
-        ),
-        creationParamsCodec: const StandardMessageCodec(),
-        onFocus: () => params.onFocusChanged(true),
-      );
-    } else {
-      return _ohosParams.platformViewsServiceProxy.initSurfaceOhosView(
-        id: params.id,
-        viewType: ohosWebViewPlatformViewType,
-        layoutDirection: _ohosParams.layoutDirection,
-        creationParams: _ohosParams.instanceManager.getIdentifier(
-          (_ohosParams.controller as OhosWebViewController)._webView,
-        ),
-        creationParamsCodec: const StandardMessageCodec(),
-        onFocus: () => params.onFocusChanged(true),
-      );
-    }
   }
 
   // Attempt to handle custom views with a default implementation if it has not
@@ -2537,6 +2519,8 @@ class OhosCustomViewWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // OhosView is provided by the OHOS Flutter SDK.
+    // ignore: undefined_method
     return OhosView(
       key:
           _ohosParams.key ??

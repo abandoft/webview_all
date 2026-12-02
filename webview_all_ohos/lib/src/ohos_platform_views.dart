@@ -6,7 +6,7 @@
 // Flutter does not.
 // ignore_for_file: undefined_class, undefined_method
 
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Proxy that provides access to the platform views service.
