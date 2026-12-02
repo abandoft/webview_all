@@ -372,7 +372,7 @@ bool handle_scheme_method(LinuxWebView* view, FlMethodCall* call) {
                              : nullptr;
     if (!scheme ||
         !g_regex_match_simple("^[a-z][a-z0-9+.-]{0,31}$", scheme,
-                              G_REGEX_DEFAULT, G_REGEX_MATCH_DEFAULT) ||
+                              GRegexCompileFlags{}, GRegexMatchFlags{}) ||
         !strcmp(scheme, "http") || !strcmp(scheme, "https") ||
         !strcmp(scheme, "file") || !strcmp(scheme, "data") ||
         !strcmp(scheme, "about") || !strcmp(scheme, "javascript")) {

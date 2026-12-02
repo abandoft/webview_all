@@ -24,7 +24,8 @@ struct NamedContext {
 std::unordered_map<std::string, std::unique_ptr<NamedContext>> profiles;
 std::unordered_set<std::string> deleting_profiles;
 bool valid_profile(const std::string& name) {
-  return g_regex_match_simple("^[A-Za-z0-9_-]{1,64}$", name.c_str(), G_REGEX_DEFAULT, G_REGEX_MATCH_DEFAULT);
+  return g_regex_match_simple("^[A-Za-z0-9_-]{1,64}$", name.c_str(),
+                              GRegexCompileFlags{}, GRegexMatchFlags{});
 }
 void prune_profiles() {
   for (auto it = profiles.begin(); it != profiles.end();) {
@@ -208,7 +209,7 @@ create_linux_environment_web_view(WebKitUserContentManager *content_manager,
                                   GError **error, gboolean incognito,
                                   const gchar* profile_name) {
   if (profile_name) {
-    if (incognito || !g_regex_match_simple("^[A-Za-z0-9_-]{1,64}$", profile_name, G_REGEX_DEFAULT, G_REGEX_MATCH_DEFAULT)) {
+    if (incognito || !valid_profile(profile_name)) {
       g_set_error_literal(error, linux_environment_error_quark(), LINUX_ENVIRONMENT_CREATION_FAILED, "Invalid named profile or private-mode combination."); return nullptr;
     }
     if (!get_linux_environment_context(error)) return nullptr;

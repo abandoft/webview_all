@@ -279,7 +279,7 @@ void capture_pdf(WebKitWebView* webview, std::shared_ptr<PageCapture> request,
       }),
       new std::shared_ptr<PageCapture>(request),
       +[](gpointer data, GClosure*) { PageCapture::release(data); },
-      G_CONNECT_DEFAULT);
+      GConnectFlags{});
   webkit_print_operation_print(request->print);
 }
 struct ArchiveReader : public std::enable_shared_from_this<ArchiveReader> {
@@ -804,7 +804,7 @@ bool handle_browser_method(LinuxWebView* view, FlMethodCall* call) {
         +[](gpointer data, GClosure*) {
           delete static_cast<std::shared_ptr<NativePrintJob>*>(data);
         },
-        G_CONNECT_DEFAULT);
+        GConnectFlags{});
     // The finished handler owns the operation while printing. Releasing the
     // Dart handle leaves an OS-owned job running.
     g_signal_connect_data(
@@ -818,7 +818,7 @@ bool handle_browser_method(LinuxWebView* view, FlMethodCall* call) {
         +[](gpointer data, GClosure*) {
           delete static_cast<std::shared_ptr<NativePrintJob>*>(data);
         },
-        G_CONNECT_DEFAULT);
+        GConnectFlags{});
     // The modal dialog runs a nested main loop; the view may close meanwhile.
     g_object_ref(plugin);
     auto response =
