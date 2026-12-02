@@ -556,6 +556,45 @@ return {
     expect(urls, [primaryUrl, secondaryUrl]);
   }, skip: !Platform.isLinux);
 
+  testWidgets('Linux delivers alert, confirm, and prompt replies', (
+    tester,
+  ) async {
+    final controller = WebViewController();
+    addTearDown(controller.platform.closeWebViewSession);
+    final loaded = Completer<void>();
+    final alerts = <String>[];
+    final defaults = <String?>[];
+    await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+    await controller.setOnJavaScriptAlertDialog((request) async {
+      alerts.add(request.message);
+    });
+    await controller.setOnJavaScriptConfirmDialog((_) async => true);
+    await controller.setOnJavaScriptTextInputDialog((request) async {
+      defaults.add(request.defaultText);
+      return 'answer';
+    });
+    await controller.setNavigationDelegate(
+      NavigationDelegate(onPageFinished: (_) => loaded.complete()),
+    );
+    await tester.pumpWidget(WebViewWidget(controller: controller));
+    await controller.loadHtmlString('<!doctype html><title>Dialogs</title>');
+    await loaded.future.timeout(const Duration(seconds: 15));
+
+    await controller.runJavaScript('alert("hello")');
+    expect(alerts, ['hello']);
+    expect(
+      await controller.runJavaScriptReturningResult('confirm("ok?")'),
+      true,
+    );
+    expect(
+      await controller.runJavaScriptReturningResult(
+        'prompt("value?", "default")',
+      ),
+      'answer',
+    );
+    expect(defaults, ['default']);
+  }, skip: !Platform.isLinux);
+
   testWidgets('Linux native view receives system pointer and keyboard input', (
     WidgetTester tester,
   ) async {

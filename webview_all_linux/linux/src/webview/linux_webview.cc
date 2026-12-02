@@ -645,11 +645,13 @@ static gboolean script_dialog_cb(WebKitWebView *widget,
       fl_value_new_string(webkit_script_dialog_get_message(dialog) != nullptr
                               ? webkit_script_dialog_get_message(dialog)
                               : ""));
-  const gchar *default_text =
-      webkit_script_dialog_prompt_get_default_text(dialog);
-  if (default_text != nullptr) {
-    fl_value_set_string_take(event, "defaultText",
-                             fl_value_new_string(default_text));
+  if (dialog_type == WEBKIT_SCRIPT_DIALOG_PROMPT) {
+    const gchar *default_text =
+        webkit_script_dialog_prompt_get_default_text(dialog);
+    if (default_text != nullptr) {
+      fl_value_set_string_take(event, "defaultText",
+                               fl_value_new_string(default_text));
+    }
   }
   const gchar *uri = webkit_web_view_get_uri(widget);
   fl_value_set_string_take(event, "url",
