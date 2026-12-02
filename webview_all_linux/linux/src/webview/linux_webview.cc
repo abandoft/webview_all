@@ -801,14 +801,25 @@ void destroy_linux_webview(gpointer data) {
     }
     g_object_set_data(G_OBJECT(webview->web_view), kLinuxWebViewInstanceKey,
                       nullptr);
+    GtkWidget *clip_host = webview->clip_host;
+    if (clip_host != nullptr) {
+      g_object_set_data(G_OBJECT(clip_host), kLinuxWebViewInstanceKey, nullptr);
+      g_object_remove_weak_pointer(
+          G_OBJECT(clip_host),
+          reinterpret_cast<gpointer *>(&webview->clip_host));
+      webview->clip_host = nullptr;
+    }
     if (webview->clip_container != nullptr) {
-      g_object_set_data(G_OBJECT(webview->clip_container),
-                        kLinuxWebViewInstanceKey, nullptr);
       g_object_remove_weak_pointer(
           G_OBJECT(webview->clip_container),
           reinterpret_cast<gpointer *>(&webview->clip_container));
-      gtk_widget_destroy(webview->clip_container);
+      if (clip_host == nullptr) {
+        clip_host = webview->clip_container;
+      }
       webview->clip_container = nullptr;
+    }
+    if (clip_host != nullptr) {
+      gtk_widget_destroy(clip_host);
     } else {
       gtk_widget_destroy(GTK_WIDGET(webview->web_view));
     }

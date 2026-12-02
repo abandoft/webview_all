@@ -70,22 +70,26 @@ GtkWidget *ensure_clip_container(LinuxWebView *webview, GtkOverlay *overlay) {
   }
 
   GtkWidget *container = create_linux_webview_clip_container();
-  gtk_widget_set_halign(container, GTK_ALIGN_START);
-  gtk_widget_set_valign(container, GTK_ALIGN_START);
-  gtk_widget_set_hexpand(container, FALSE);
-  gtk_widget_set_vexpand(container, FALSE);
-  g_object_set_data(G_OBJECT(container), kLinuxWebViewInstanceKey, webview);
+  GtkWidget *host = create_linux_webview_clip_host(container, overlay);
+  gtk_widget_set_halign(host, GTK_ALIGN_START);
+  gtk_widget_set_valign(host, GTK_ALIGN_START);
+  gtk_widget_set_hexpand(host, FALSE);
+  gtk_widget_set_vexpand(host, FALSE);
+  g_object_set_data(G_OBJECT(host), kLinuxWebViewInstanceKey, webview);
   webview->clip_container = container;
+  webview->clip_host = host;
   g_object_add_weak_pointer(
       G_OBJECT(container),
       reinterpret_cast<gpointer *>(&webview->clip_container));
+  g_object_add_weak_pointer(
+      G_OBJECT(host), reinterpret_cast<gpointer *>(&webview->clip_host));
 
   gtk_layout_put(GTK_LAYOUT(container), GTK_WIDGET(webview->web_view), 0, 0);
-  gtk_overlay_add_overlay(overlay, container);
+  gtk_overlay_add_overlay(overlay, host);
   // WebKit owns an input window of its own. Let the overlay's auxiliary
   // window pass uncovered areas through to Flutter instead of swallowing
   // events at rounded corners; WebKit's child still receives page input.
-  gtk_overlay_set_overlay_pass_through(overlay, container, TRUE);
+  gtk_overlay_set_overlay_pass_through(overlay, host, TRUE);
   return container;
 }
 
@@ -591,13 +595,14 @@ void instance_method_call_cb(FlMethodChannel *channel,
     gtk_widget_set_size_request(widget, webview->frame_width,
                                 webview->frame_height);
     GtkWidget *clip_container = webview->clip_container;
+    GtkWidget *clip_host = webview->clip_host;
     // Apply the same local region to visual clipping and event routing. The
     // widget APIs retain it across realization and only shape this child;
     // never shape the application window or its parent.
     set_linux_webview_clip(clip_container, webview->clip_region);
     // Keep WebKit at the full Flutter widget size and move it inside a smaller
     // GtkLayout viewport. Resizing WebKit to the clip would reflow the page.
-    gtk_widget_set_size_request(clip_container, webview->clip_width,
+    gtk_widget_set_size_request(clip_host, webview->clip_width,
                                 webview->clip_height);
     gtk_layout_set_size(GTK_LAYOUT(clip_container), webview->clip_width,
                         webview->clip_height);
@@ -612,10 +617,21 @@ void instance_method_call_cb(FlMethodChannel *channel,
     }
     if (webview->visible) {
       gtk_widget_show(widget);
-      gtk_widget_show(clip_container);
     } else {
       release_linux_webview_focus(webview);
-      gtk_widget_hide(clip_container);
+    }
+    gtk_widget_set_visible(clip_container, webview->visible);
+    if (clip_host != clip_container) {
+      // Keep the Wayland subsurface mapped. Recreating its role on show
+      // would stack it above the other WebViews in the application window.
+      cairo_region_t *hidden_region =
+          webview->visible ? nullptr : cairo_region_create();
+      gtk_widget_input_shape_combine_region(
+          clip_host, webview->visible ? webview->clip_region : hidden_region);
+      g_clear_pointer(&hidden_region, cairo_region_destroy);
+      if (!webview->visible) {
+        gtk_widget_queue_draw(clip_host);
+      }
     }
     schedule_flutter_view_input_region_update(webview->plugin);
     respond(method_call, success_response());

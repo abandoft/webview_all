@@ -33,6 +33,7 @@ typedef struct {
   void *browser_state;
   GCancellable *pending_load_request;
   GtkWidget *clip_container;
+  GtkWidget *clip_host;
   FlMethodChannel *method_channel;
   FlEventChannel *event_channel;
   gboolean event_listening;

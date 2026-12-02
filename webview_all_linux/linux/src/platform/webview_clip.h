@@ -18,6 +18,8 @@ create_linux_webview_clip_region(int x, int y, int width, int height,
                                  const std::vector<LinuxRoundedClip> &clips);
 
 GtkWidget *create_linux_webview_clip_container();
+GtkWidget *create_linux_webview_clip_host(GtkWidget *container,
+                                        GtkOverlay *overlay);
 void set_linux_webview_clip(GtkWidget *container, cairo_region_t *region);
 
 #endif

@@ -3,9 +3,125 @@
 #include <algorithm>
 #include <cmath>
 
+#ifdef GDK_WINDOWING_WAYLAND
+#include <gdk/gdkwayland.h>
+#endif
+
 namespace {
 
 constexpr const char *kClipRegionKey = "webview_all_linux_clip_region";
+
+#ifdef GDK_WINDOWING_WAYLAND
+struct LinuxWebViewClipSurface {
+  GtkBin parent_instance;
+};
+
+struct LinuxWebViewClipSurfaceClass {
+  GtkBinClass parent_class;
+};
+
+G_DEFINE_TYPE(LinuxWebViewClipSurface, linux_webview_clip_surface, GTK_TYPE_BIN)
+
+GtkAllocation clip_surface_allocation(GtkWidget *widget,
+                                     GtkAllocation allocation) {
+  auto *toplevel = gtk_widget_get_window(gtk_widget_get_toplevel(widget));
+  gint64 x = allocation.x;
+  gint64 y = allocation.y;
+  for (auto *window = gtk_widget_get_parent_window(widget);
+       window != nullptr && window != toplevel;
+       window = gdk_window_get_parent(window)) {
+    gint offset_x, offset_y;
+    gdk_window_get_position(window, &offset_x, &offset_y);
+    x += offset_x;
+    y += offset_y;
+  }
+  allocation.x = static_cast<gint>(CLAMP(x, G_MININT, G_MAXINT));
+  allocation.y = static_cast<gint>(CLAMP(y, G_MININT, G_MAXINT));
+  return allocation;
+}
+
+void move_clip_surface(GtkWidget *widget, const GtkAllocation &allocation) {
+  if (gtk_widget_get_realized(widget)) {
+    const GtkAllocation frame = clip_surface_allocation(widget, allocation);
+    gdk_window_move_resize(gtk_widget_get_window(widget), frame.x, frame.y,
+                           frame.width, frame.height);
+  }
+}
+
+void overlay_size_allocate_cb(GtkWidget *, GtkAllocation *, GtkWidget *surface) {
+  if (!gtk_widget_get_child_visible(surface) &&
+      gtk_widget_get_mapped(gtk_widget_get_toplevel(surface))) {
+    // Map the allocated surface after Flutter has laid out its renderer.
+    gtk_widget_set_child_visible(surface, TRUE);
+  }
+  // GtkOverlay can move its child window without changing the widget allocation.
+  GtkAllocation allocation;
+  gtk_widget_get_allocation(surface, &allocation);
+  move_clip_surface(surface, allocation);
+}
+
+void clip_toplevel_unmap_cb(GtkWidget *, GtkWidget *surface) {
+  gtk_widget_set_child_visible(surface, FALSE);
+}
+
+void clip_toplevel_map_cb(GtkWidget *, GtkWidget *surface) {
+  if (GtkWidget *overlay = gtk_widget_get_parent(surface)) {
+    gtk_widget_queue_resize(overlay);
+  }
+}
+
+void clip_surface_realize(GtkWidget *widget) {
+  GtkAllocation allocation;
+  gtk_widget_get_allocation(widget, &allocation);
+  allocation = clip_surface_allocation(widget, allocation);
+
+  // Flutter's Wayland renderer presents on a separate subsurface of the
+  // toplevel. Map this later subsurface above it while keeping GTK parenting.
+  auto *toplevel = gtk_widget_get_window(gtk_widget_get_toplevel(widget));
+  GdkWindowAttr attributes{};
+  attributes.window_type = GDK_WINDOW_SUBSURFACE;
+  attributes.wclass = GDK_INPUT_OUTPUT;
+  attributes.x = allocation.x;
+  attributes.y = allocation.y;
+  attributes.width = allocation.width;
+  attributes.height = allocation.height;
+  attributes.visual = gtk_widget_get_visual(widget);
+  attributes.event_mask = gtk_widget_get_events(widget) | GDK_EXPOSURE_MASK;
+  // A native GDK subsurface has its own drawing origin when its GDK parent
+  // is the display root. Its Wayland parent is set by the transient window.
+  GdkWindow *root = gdk_screen_get_root_window(gtk_widget_get_screen(widget));
+  GdkWindow *window = gdk_window_new(
+      root, &attributes, GDK_WA_X | GDK_WA_Y | GDK_WA_VISUAL);
+  gdk_window_set_transient_for(window, toplevel);
+  gtk_widget_set_realized(widget, TRUE);
+  gtk_widget_set_window(widget, window);
+  gtk_widget_register_window(widget, window);
+  if (GtkWidget *child = gtk_bin_get_child(GTK_BIN(widget))) {
+    gtk_widget_set_parent_window(child, window);
+  }
+}
+
+void clip_surface_size_allocate(GtkWidget *widget, GtkAllocation *allocation) {
+  gtk_widget_set_allocation(widget, allocation);
+  move_clip_surface(widget, *allocation);
+  GtkWidget *child = gtk_bin_get_child(GTK_BIN(widget));
+  if (child != nullptr && gtk_widget_get_visible(child)) {
+    GtkAllocation child_frame{0, 0, allocation->width, allocation->height};
+    gtk_widget_size_allocate(child, &child_frame);
+  }
+}
+
+void linux_webview_clip_surface_class_init(
+    LinuxWebViewClipSurfaceClass *klass) {
+  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS(klass);
+  widget_class->realize = clip_surface_realize;
+  widget_class->size_allocate = clip_surface_size_allocate;
+}
+
+void linux_webview_clip_surface_init(LinuxWebViewClipSurface *surface) {
+  gtk_widget_set_has_window(GTK_WIDGET(surface), TRUE);
+}
+#endif
 
 void update_bin_clip(GtkWidget *container, gpointer) {
   if (!gtk_widget_get_realized(container)) {
@@ -79,6 +195,32 @@ GtkWidget *create_linux_webview_clip_container() {
                    nullptr);
   g_signal_connect_after(container, "realize", G_CALLBACK(update_bin_clip),
                          nullptr);
+  return container;
+}
+
+GtkWidget *create_linux_webview_clip_host(GtkWidget *container,
+                                        GtkOverlay *overlay) {
+#ifdef GDK_WINDOWING_WAYLAND
+  if (GDK_IS_WAYLAND_DISPLAY(gtk_widget_get_display(GTK_WIDGET(overlay)))) {
+    GtkWidget *surface = GTK_WIDGET(
+        g_object_new(linux_webview_clip_surface_get_type(), nullptr));
+    gtk_container_add(GTK_CONTAINER(surface), container);
+    // GtkOverlay allocates visible children. Defer mapping while keeping the
+    // surface in layout so its first allocation uses the WebView's bounds.
+    gtk_widget_set_child_visible(surface, FALSE);
+    gtk_widget_show(surface);
+    g_signal_connect_object(overlay, "size-allocate",
+                            G_CALLBACK(overlay_size_allocate_cb), surface,
+                            G_CONNECT_AFTER);
+    // Wait for the overlay layout before recreating the subsurface on remap.
+    GtkWidget *toplevel = gtk_widget_get_toplevel(GTK_WIDGET(overlay));
+    g_signal_connect_object(toplevel, "unmap", G_CALLBACK(clip_toplevel_unmap_cb),
+                            surface, G_CONNECT_AFTER);
+    g_signal_connect_object(toplevel, "map", G_CALLBACK(clip_toplevel_map_cb),
+                            surface, G_CONNECT_AFTER);
+    return surface;
+  }
+#endif
   return container;
 }
 
