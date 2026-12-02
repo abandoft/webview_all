@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
@@ -76,7 +77,11 @@ html, body { margin: 0; height: 100%; background: #f00; }
 ''');
       await loaded.future.timeout(const Duration(seconds: 15));
 
-      await _expectCompositedPixel(tester, webViewPixel);
+      await _expectCompositedPixel(
+        tester,
+        webViewPixel,
+        controller: controller,
+      );
       await _clickCenter();
       await _expectCompositedPixel(tester, flutterPixel);
       await _clickCenter();
@@ -103,8 +108,9 @@ Future<void> _clickCenter() async {
 
 Future<void> _expectCompositedPixel(
   WidgetTester tester,
-  List<int> expected,
-) async {
+  List<int> expected, {
+  WebViewController? controller,
+}) async {
   final elapsed = Stopwatch()..start();
   late List<int> pixel;
   do {
@@ -126,5 +132,49 @@ Future<void> _expectCompositedPixel(
     if (listEquals(pixel, expected)) return;
   } while (elapsed.elapsed < const Duration(seconds: 15));
 
-  expect(pixel, expected, reason: 'Unexpected color in the Wayland output.');
+  var details = '';
+  if (controller != null) {
+    try {
+      details = await _describeWebView(
+        controller,
+      ).timeout(const Duration(seconds: 5));
+    } catch (error) {
+      details = ' WebView diagnostics failed: $error';
+    }
+  }
+  expect(
+    pixel,
+    expected,
+    reason: 'Unexpected color in the Wayland output.$details',
+  );
+}
+
+Future<String> _describeWebView(WebViewController controller) async {
+  final document = await controller.runJavaScriptReturningResult('''
+JSON.stringify({
+  state: document.readyState,
+  viewport: [innerWidth, innerHeight],
+  background: getComputedStyle(document.documentElement).backgroundColor,
+})
+''');
+  final png = await controller.takeScreenshot();
+  if (png == null) {
+    return ' Document: $document. Native screenshot unavailable.';
+  }
+  final codec = await ui.instantiateImageCodec(png);
+  try {
+    final image = (await codec.getNextFrame()).image;
+    try {
+      final data = (await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      ))!;
+      final center = (image.width * (image.height ~/ 2) + image.width ~/ 2) * 4;
+      final pixel = data.buffer.asUint8List(data.offsetInBytes + center, 4);
+      return ' Document: $document. Native screenshot center: $pixel.';
+    } finally {
+      image.dispose();
+    }
+  } finally {
+    codec.dispose();
+  }
 }
