@@ -150,3 +150,27 @@ jobs:
         timeout-minutes: 15
         working-directory: examples/platform
         run: xvfb-run -a env GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 flutter test integration_test/webview_network_test.dart -d linux
+
+  linux-wayland:
+    name: Linux Wayland compositing and input
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang cmake dbus imagemagick libgtk-3-dev \
+            libwebkit2gtk-4.1-dev ninja-build pkg-config weston xauth xdotool xvfb
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: Test WebView visibility and input on Wayland
+        run: bash tool/test_linux_wayland.sh
