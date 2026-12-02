@@ -3,6 +3,9 @@
 // found in the LICENSE file.
 
 /// Defines the parameters of the scroll position change callback.
+///
+/// Offsets use platform-specific units. The Android implementation uses
+/// device pixels.
 class ScrollPositionChange {
   /// Creates a [ScrollPositionChange].
   const ScrollPositionChange(this.x, this.y);

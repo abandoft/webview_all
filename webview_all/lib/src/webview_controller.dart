@@ -632,23 +632,24 @@ class WebViewController {
 
   /// Sets the scrolled position of this view.
   ///
-  /// The parameters `x` and `y` specify the position to scroll to in WebView
-  /// pixels.
+  /// Android uses device pixels. iOS uses scroll view points. Linux, Windows,
+  /// and Web use CSS pixels. Other implementations use their native WebView
+  /// units where supported.
   Future<void> scrollTo(int x, int y) {
     return platform.scrollTo(x, y);
   }
 
   /// Moves the scrolled position of this view.
   ///
-  /// The parameters `x` and `y` specify the amount of WebView pixels to scroll
-  /// by.
+  /// Uses the same coordinate units as [scrollTo].
   Future<void> scrollBy(int x, int y) {
     return platform.scrollBy(x, y);
   }
 
   /// Returns the current scroll position of this view.
   ///
-  /// Scroll position is measured from the top left.
+  /// Scroll position is measured from the top left in the same units as
+  /// [scrollTo].
   Future<Offset> getScrollPosition() {
     return platform.getScrollPosition();
   }
@@ -723,6 +724,8 @@ class WebViewController {
   }
 
   /// Sets a listener for scroll position changes.
+  ///
+  /// Offsets use the same units as [getScrollPosition].
   Future<void> setOnScrollPositionChange(
     void Function(ScrollPositionChange change)? onScrollPositionChange,
   ) {

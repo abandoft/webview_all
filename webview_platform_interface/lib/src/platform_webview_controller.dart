@@ -1133,7 +1133,8 @@ $scopedSource''';
 
   /// Set the scrolled position of this view.
   ///
-  /// The parameters `x` and `y` specify the position to scroll to in WebView pixels.
+  /// Coordinates use platform-specific units. The Android implementation uses
+  /// device pixels.
   Future<void> scrollTo(int x, int y) {
     throw UnimplementedError(
       'scrollTo is not implemented on the current platform',
@@ -1142,7 +1143,7 @@ $scopedSource''';
 
   /// Move the scrolled position of this view.
   ///
-  /// The parameters `x` and `y` specify the amount of WebView pixels to scroll by.
+  /// Uses the same coordinate units as [scrollTo].
   Future<void> scrollBy(int x, int y) {
     throw UnimplementedError(
       'scrollBy is not implemented on the current platform',
@@ -1173,7 +1174,8 @@ $scopedSource''';
 
   /// Return the current scroll position of this view.
   ///
-  /// Scroll position is measured from the top left.
+  /// Scroll position is measured from the top left in the same units as
+  /// [scrollTo].
   Future<Offset> getScrollPosition() {
     throw UnimplementedError(
       'getScrollPosition is not implemented on the current platform',
@@ -1236,6 +1238,8 @@ $scopedSource''';
   }
 
   /// Sets the listener for content offset changes.
+  ///
+  /// Offsets use the same units as [getScrollPosition].
   Future<void> setOnScrollPositionChange(
     void Function(ScrollPositionChange scrollPositionChange)?
     onScrollPositionChange,
