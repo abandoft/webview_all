@@ -14,7 +14,8 @@ class HTTPCookieStoreProxyAPIDelegate: PigeonApiDelegateWKHTTPCookieStore {
     pigeonApi: PigeonApiWKHTTPCookieStore, pigeonInstance: WKHTTPCookieStore, cookie: HTTPCookie,
     completion: @escaping (Result<Void, Error>) -> Void
   ) {
-    pigeonInstance.delete(cookie) { completion(.success(())) }
+    let reply = pigeonApi.pigeonRegistrar.replyWhileAttached(completion)
+    pigeonInstance.delete(cookie) { reply(.success(())) }
   }
   func setCookie(
     pigeonApi: PigeonApiWKHTTPCookieStore,
@@ -22,18 +23,16 @@ class HTTPCookieStoreProxyAPIDelegate: PigeonApiDelegateWKHTTPCookieStore {
     cookie: HTTPCookie,
     completion: @escaping (Result<Void, Error>) -> Void
   ) {
-    pigeonInstance.setCookie(cookie) {
-      completion(.success(Void()))
-    }
+    let reply = pigeonApi.pigeonRegistrar.replyWhileAttached(completion)
+    pigeonInstance.setCookie(cookie) { reply(.success(())) }
   }
 
   func getAllCookies(
     pigeonApi: PigeonApiWKHTTPCookieStore, pigeonInstance: WKHTTPCookieStore,
     completion: @escaping (Result<[HTTPCookie], any Error>) -> Void
   ) {
-    pigeonInstance.getAllCookies { cookies in
-      completion(.success(cookies))
-    }
+    let reply = pigeonApi.pigeonRegistrar.replyWhileAttached(completion)
+    pigeonInstance.getAllCookies { cookies in reply(.success(cookies)) }
   }
 
 }

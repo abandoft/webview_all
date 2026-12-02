@@ -70,6 +70,28 @@ class HTTPCookieStoreProxyAPITests: XCTestCase {
 
     wait(for: [expectAll], timeout: 1.0)
   }
+
+  @MainActor func testGetCookiesDropsReplyAfterDetach() {
+    var registrar: ProxyAPIRegistrar? = TestProxyApiRegistrar()
+    weak var releasedRegistrar: ProxyAPIRegistrar?
+    releasedRegistrar = registrar
+    let api = registrar!.apiDelegate.pigeonApiWKHTTPCookieStore(registrar!)
+    let instance = TestCookieStore.customInit()
+    instance.allCookies = []
+
+    var replied = false
+    api.pigeonDelegate.getAllCookies(pigeonApi: api, pigeonInstance: instance) { _ in
+      replied = true
+    }
+    registrar?.ignoreCallsToDart = true
+    registrar = nil
+    XCTAssertNil(releasedRegistrar)
+
+    let completed = expectation(description: "The pending cookie read has finished")
+    DispatchQueue.main.async { completed.fulfill() }
+    wait(for: [completed], timeout: 1)
+    XCTAssertFalse(replied)
+  }
 }
 
 class TestCookieStore: WKHTTPCookieStore {

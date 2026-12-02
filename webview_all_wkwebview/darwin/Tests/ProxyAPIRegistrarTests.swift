@@ -7,6 +7,20 @@ import XCTest
 @testable import webview_all_wkwebview
 
 class ProxyAPIRegistrarTests: XCTestCase {
+  @MainActor func testIgnoresRepliesAfterDetachWithLiveRegistrar() {
+    let registrar = TestProxyApiRegistrar()
+    var replies = 0
+    let reply = registrar.replyWhileAttached { (_: Result<Void, Error>) in replies += 1 }
+
+    reply(.success(()))
+    registrar.ignoreCallsToDart = true
+    withExtendedLifetime(registrar) {
+      reply(.success(()))
+    }
+
+    XCTAssertEqual(replies, 1)
+  }
+
   func testLogFlutterMethodFailureDoesNotThrowAnError() {
     let registrar = TestProxyApiRegistrar()
 

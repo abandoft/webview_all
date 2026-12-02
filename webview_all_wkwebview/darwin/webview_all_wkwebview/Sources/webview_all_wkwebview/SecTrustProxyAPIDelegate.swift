@@ -21,6 +21,7 @@ class SecTrustProxyAPIDelegate: PigeonApiDelegateSecTrust {
     pigeonApi: PigeonApiSecTrust, trust: SecTrustWrapper,
     completion: @escaping (Result<Bool, Error>) -> Void
   ) {
+    let reply = pigeonApi.pigeonRegistrar.replyWhileAttached(completion)
     /// `SecTrustEvaluateWithError` should not be called on main thread, so this calls the method on a background thread.
     DispatchQueue.global().async {
       var error: CFError?
@@ -28,13 +29,13 @@ class SecTrustProxyAPIDelegate: PigeonApiDelegateSecTrust {
 
       DispatchQueue.main.async {
         if let error = error {
-          completion(
+          reply(
             Result.failure(
               PigeonError(
                 code: CFErrorGetDomain(error) as String,
                 message: CFErrorCopyDescription(error) as String, details: nil)))
         } else {
-          completion(Result.success(result))
+          reply(.success(result))
         }
       }
     }

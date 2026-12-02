@@ -67,15 +67,16 @@ class WebsiteDataStoreProxyAPIDelegate: PigeonApiDelegateWKWebsiteDataStore {
         }
       })
 
+    let reply = pigeonApi.pigeonRegistrar.replyWhileAttached(completion)
     pigeonInstance.fetchDataRecords(ofTypes: nativeDataTypes) { records in
       if records.isEmpty {
-        completion(.success(false))
+        reply(.success(false))
       } else {
         pigeonInstance.removeData(
           ofTypes: nativeDataTypes,
           modifiedSince: Date(timeIntervalSince1970: modificationTimeInSecondsSinceEpoch)
         ) {
-          completion(.success(true))
+          reply(.success(true))
         }
       }
     }

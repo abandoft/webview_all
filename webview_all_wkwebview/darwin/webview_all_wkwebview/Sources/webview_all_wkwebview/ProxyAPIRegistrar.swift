@@ -91,6 +91,21 @@ open class ProxyAPIRegistrar: WebKitLibraryPigeonProxyApiRegistrar {
   }
 }
 
+extension WebKitLibraryPigeonProxyApiRegistrar {
+  /// Wraps an asynchronous reply without keeping a detached engine alive.
+  func replyWhileAttached<Value>(
+    _ completion: @escaping (Result<Value, Error>) -> Void
+  ) -> (Result<Value, Error>) -> Void {
+    return { [weak self] result in
+      guard let self, !self.ignoreCallsToDart else { return }
+      // Pigeon's codec uses an unowned registrar when encoding the reply.
+      withExtendedLifetime(self) {
+        completion(result)
+      }
+    }
+  }
+}
+
 /// Implementation of `WebKitLibraryPigeonProxyApiDelegate` that provides each ProxyApi delegate implementation.
 class ProxyAPIDelegate: WebKitLibraryPigeonProxyApiDelegate {
   func pigeonApiURLRequest(_ registrar: WebKitLibraryPigeonProxyApiRegistrar) -> PigeonApiURLRequest

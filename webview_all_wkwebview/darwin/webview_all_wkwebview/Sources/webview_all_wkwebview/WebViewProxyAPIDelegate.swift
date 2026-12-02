@@ -248,8 +248,9 @@ class WebViewProxyAPIDelegate: PigeonApiDelegateWKWebView, PigeonApiDelegateUIVi
     configuration.backwards = !forward
     configuration.caseSensitive = caseSensitive
     configuration.wraps = wrapAround
+    let reply = pigeonApi.pigeonRegistrar.replyWhileAttached(completion)
     pigeonInstance.find(text, configuration: configuration) { result in
-      completion(.success(["matchFound": result.matchFound]))
+      reply(.success(["matchFound": result.matchFound]))
     }
   }
 
@@ -257,10 +258,13 @@ class WebViewProxyAPIDelegate: PigeonApiDelegateWKWebView, PigeonApiDelegateUIVi
     pigeonApi: PigeonApiWKWebView, pigeonInstance: WKWebView,
     completion: @escaping (Result<Void, Error>) -> Void
   ) {
-    pigeonInstance.find("", configuration: WKFindConfiguration()) { _ in
+    let registrar = pigeonApi.pigeonRegistrar
+    let reply = registrar.replyWhileAttached(completion)
+    pigeonInstance.find("", configuration: WKFindConfiguration()) { [weak registrar] _ in
+      guard let registrar, !registrar.ignoreCallsToDart else { return }
       pigeonInstance.evaluateJavaScript("window.getSelection()?.removeAllRanges(); null") {
         _, error in
-        if let error = error { completion(.failure(error)) } else { completion(.success(())) }
+        if let error = error { reply(.failure(error)) } else { reply(.success(())) }
       }
     }
   }
@@ -518,21 +522,22 @@ class WebViewProxyAPIDelegate: PigeonApiDelegateWKWebView, PigeonApiDelegateUIVi
     pigeonApi: PigeonApiUIViewWKWebView, pigeonInstance: WKWebView, javaScriptString: String,
     completion: @escaping (Result<Any?, Error>) -> Void
   ) {
+    let reply = pigeonApi.pigeonRegistrar.replyWhileAttached(completion)
     pigeonInstance.evaluateJavaScript(javaScriptString) { result, error in
       if error == nil {
         if let optionalResult = result as Any?? {
           switch optionalResult {
           case .none:
-            completion(.success(nil))
+            reply(.success(nil))
           case .some(let value):
             if value is String || value is NSNumber {
-              completion(.success(value))
+              reply(.success(value))
             } else {
               let className = String(describing: value)
               debugPrint(
                 "Return type of evaluateJavaScript is not directly supported: \(className). Returned description of value."
               )
-              completion(.success((value as AnyObject).description))
+              reply(.success((value as AnyObject).description))
             }
           }
         }
@@ -540,7 +545,7 @@ class WebViewProxyAPIDelegate: PigeonApiDelegateWKWebView, PigeonApiDelegateUIVi
         let error = PigeonError(
           code: "FWFEvaluateJavaScriptError", message: "Failed evaluating JavaScript.",
           details: error! as NSError)
-        completion(.failure(error))
+        reply(.failure(error))
       }
     }
   }
@@ -550,9 +555,10 @@ class WebViewProxyAPIDelegate: PigeonApiDelegateWKWebView, PigeonApiDelegateUIVi
     worldName: String,
     completion: @escaping (Result<Any?, Error>) -> Void
   ) {
+    let reply = pigeonApi.pigeonRegistrar.replyWhileAttached(completion)
     pigeonInstance.evaluateJavaScript(source, in: nil, in: WKContentWorld.world(name: worldName)) {
       result in
-      completion(result.map { $0 as Any? })
+      reply(result.map { $0 as Any? })
     }
   }
 
@@ -580,13 +586,14 @@ class WebViewProxyAPIDelegate: PigeonApiDelegateWKWebView, PigeonApiDelegateUIVi
       return
     }
 
+    let reply = pigeonApi.pigeonRegistrar.replyWhileAttached(completion)
     let nativeArguments = arguments.mapValues { value in value ?? NSNull() }
     pigeonInstance.callAsyncJavaScript(
       functionBody, arguments: nativeArguments, in: nil, in: .page
     ) { result in
       switch result {
       case .success(let value):
-        completion(.success(value))
+        reply(.success(value))
       case .failure(let error):
         let nativeError = error as NSError
         let normalizedError = normalizedJavaScriptError(nativeError)
@@ -602,7 +609,7 @@ class WebViewProxyAPIDelegate: PigeonApiDelegateWKWebView, PigeonApiDelegateUIVi
         if let stack = normalizedError.stack {
           details["stack"] = stack
         }
-        completion(
+        reply(
           .failure(
             PigeonError(
               code: "FWFCallAsyncJavaScriptError",
