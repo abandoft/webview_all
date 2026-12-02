@@ -180,7 +180,7 @@ dev_dependencies:
     sdk: flutter
 ''')
         (consumer / 'lib').mkdir(); (consumer / 'test').mkdir()
-        (consumer / 'lib/main.dart').write_text('''import 'package:flutter/material.dart';
+        (consumer / 'lib/main.dart').write_text('''import 'package:flutter/widgets.dart';
 import 'package:webview_all/webview_all.dart';
 void main() => runApp(const SizedBox.shrink());
 final manager = WebViewProfileManager();
