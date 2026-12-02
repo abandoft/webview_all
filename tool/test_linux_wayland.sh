@@ -40,8 +40,8 @@ fi
 
 cd "$(dirname "$0")/../examples/platform"
 flutter_log="$runtime_dir/flutter.log"
-# Use shared-memory buffers with the nested software compositor.
-if ! GDK_BACKEND=wayland LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DMABUF_RENDERER_FORCE_SHM=1 \
+# Keep WebKit on its software drawing path inside the nested compositor.
+if ! GDK_BACKEND=wayland LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 \
   flutter --verbose test integration_test/webview_linux_wayland_test.dart \
     -d linux --reporter expanded >"$flutter_log" 2>&1; then
   tail -n 150 "$flutter_log"
