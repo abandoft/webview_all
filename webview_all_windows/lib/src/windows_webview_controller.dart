@@ -8,8 +8,12 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+// Keep the WebView2 recovery controls available on Flutter 3.35.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart'
+    show FilledButton, Material, MaterialType, OutlinedButton;
 import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as path;
 import 'package:webview_platform_interface/webview_platform_interface.dart';
 

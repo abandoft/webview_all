@@ -3,9 +3,13 @@ import 'dart:convert';
 import 'dart:ui';
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+// Keep the rendering recovery button available on Flutter 3.35.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart'
+    show FilledButton, Material, MaterialType;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'windows_cursor.dart';
 import 'windows_webview_cookie.dart';

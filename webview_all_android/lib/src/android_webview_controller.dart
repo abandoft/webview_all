@@ -8,9 +8,12 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+// Keep Flutter's built-in fullscreen route available on Flutter 3.35.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' show MaterialPageRoute;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:webview_platform_interface/webview_platform_interface.dart';
 
 import 'android_ssl_auth_error.dart';

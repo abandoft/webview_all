@@ -2,7 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import 'package:flutter/material.dart';
+import 'dart:ui' show Color;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
@@ -455,7 +456,7 @@ void main() {
           );
 
       expect(
-        () => controller.setBackgroundColor(Colors.blue),
+        () => controller.setBackgroundColor(const Color(0xff2196f3)),
         throwsUnimplementedError,
       );
     },

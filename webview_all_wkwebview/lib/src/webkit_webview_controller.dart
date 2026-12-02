@@ -7,8 +7,8 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as path;
 import 'package:webview_platform_interface/webview_platform_interface.dart';
 
@@ -2066,7 +2066,7 @@ ${params.functionBody}
       return;
     }
 
-    const Color transparent = Colors.transparent;
+    const Color transparent = Color(0x00000000);
     await Future.wait(<Future<void>>[
       _webView.setOpaque(false),
       _webView.setBackgroundColor(
