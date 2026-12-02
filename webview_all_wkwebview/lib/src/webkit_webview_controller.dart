@@ -2597,29 +2597,30 @@ class WebKitJavaScriptChannelParams extends JavaScriptChannelParams {
   WebKitJavaScriptChannelParams({
     required super.name,
     required super.onMessageReceived,
-  }) : assert(name.isNotEmpty),
-       _messageHandler = WKScriptMessageHandler(
-         didReceiveScriptMessage: withWeakReferenceTo(onMessageReceived, (
-           WeakReference<void Function(JavaScriptMessage)> weakReference,
-         ) {
-           return (_, __, WKScriptMessage message) {
-             if (weakReference.target != null) {
-               // When message.body is null, return '(null)' for consistency
-               // with previous implementations.
-               weakReference.target!(
-                 JavaScriptMessage(
-                   message: message.body == null
-                       ? '(null)'
-                       : message.body.toString(),
-                   sourceUrl: message.frameInfo.requestUrl,
-                   sourceOrigin: _serializeSourceOrigin(message.frameInfo),
-                   isMainFrame: message.frameInfo.isMainFrame,
-                 ),
-               );
-             }
-           };
-         }),
-       );
+  }) : assert(name.isNotEmpty) {
+    // Keep the callback reachable through the params owned by the controller.
+    _messageHandler = WKScriptMessageHandler(
+      didReceiveScriptMessage: withWeakReferenceTo(this, (weakReference) {
+        return (_, __, WKScriptMessage message) {
+          final WebKitJavaScriptChannelParams? params = weakReference.target;
+          if (params == null) {
+            return;
+          }
+          params.onMessageReceived(
+            JavaScriptMessage(
+              // Preserve the string representation used by earlier versions.
+              message: message.body == null
+                  ? '(null)'
+                  : message.body.toString(),
+              sourceUrl: message.frameInfo.requestUrl,
+              sourceOrigin: _serializeSourceOrigin(message.frameInfo),
+              isMainFrame: message.frameInfo.isMainFrame,
+            ),
+          );
+        };
+      }),
+    );
+  }
 
   /// Constructs a [WebKitJavaScriptChannelParams] using a
   /// [JavaScriptChannelParams].
@@ -2627,7 +2628,7 @@ class WebKitJavaScriptChannelParams extends JavaScriptChannelParams {
     JavaScriptChannelParams params,
   ) : this(name: params.name, onMessageReceived: params.onMessageReceived);
 
-  final WKScriptMessageHandler _messageHandler;
+  late final WKScriptMessageHandler _messageHandler;
 
   static String? _serializeSourceOrigin(WKFrameInfo frame) {
     final WKSecurityOrigin origin = frame.securityOrigin;
