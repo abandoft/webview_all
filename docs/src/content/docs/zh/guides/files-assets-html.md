@@ -54,7 +54,7 @@ flutter:
 await controller.loadFlutterAsset('assets/help/index.html');
 ```
 
-Windows 会为每个 controller 使用随机私有 HTTPS host 映射规范化后的 asset 目录，拒绝跨 origin 访问，并随导航替换或清理映射。Linux 只接受绝对文件路径，并会在加载前将其规范化；两者都会拒绝路径穿越和逃出 Flutter asset 目录的符号链接。Web 会解析为生成后的 `assets/` 路径。
+Windows 为每个控制器使用独立的 HTTPS 地址加载 Flutter 资源，拒绝跨源访问，并保留映射以便通过历史记录重新打开资源页面。Linux 只接受绝对文件路径，并会在加载前将其规范化。两者都会拒绝路径穿越和超出 Flutter 资源目录的符号链接。Web 会解析为生成后的 `assets/` 路径。
 
 ## 应用资源 URL
 

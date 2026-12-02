@@ -164,7 +164,7 @@ WebView behavior and do not constitute a sandbox for untrusted content.
 
 `onNavigationRequest` covers controller loads and WebView2 main-frame navigations initiated by page content, including redirects and popups opened with `sameWindow`. Controller loads are approved before native dispatch so custom methods, headers, and bodies are preserved. Page-initiated navigations wait for the asynchronous Dart policy through cancel-and-replay, and the intentional cancellation is suppressed from `onWebResourceError`.
 
-Local files and Flutter assets use private randomized HTTPS hosts per controller. Paths are canonicalized, asset traversal and symlink escapes are rejected, cross-origin access is denied, and mappings are cleared before unrelated remote or inline navigation.
+Each controller gives local file directories and the Flutter asset bundle separate private HTTPS hosts. It retains those mappings so that back and forward navigation and reloads can reopen local pages. Paths are canonicalized, asset traversal and symlink escapes are rejected, and cross-origin access is denied.
 
 ## Resource Lifecycle
 

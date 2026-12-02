@@ -60,7 +60,7 @@ Load it:
 await controller.loadFlutterAsset('assets/help/index.html');
 ```
 
-On Windows, each controller maps the canonical asset directory to a private randomized HTTPS host with cross-origin access denied. Mappings are replaced or cleared as navigation changes. Linux requires absolute file paths and canonicalizes them before loading. Both implementations reject traversal and symlink escapes outside the Flutter asset bundle. On web, assets resolve under the app's generated `assets/` path.
+On Windows, each controller maps the canonical asset directory to a private HTTPS host with cross-origin access denied. The mapping stays available throughout the controller's lifetime so that asset pages can be revisited. Linux requires absolute file paths and canonicalizes them before loading. Both implementations reject traversal and symlink escapes outside the Flutter asset bundle. On web, assets resolve under the app's generated `assets/` path.
 
 ## Application Resource URLs
 
