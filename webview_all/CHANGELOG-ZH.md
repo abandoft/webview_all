@@ -1,12 +1,24 @@
 ## 1.5.3
 
-* 修复 Android WebView 会话结束时导航挂起的问题。
-* Android WebView 渲染进程退出时，取消应用正在处理的资源请求。
-* 防止清理会话时漏发 Android WebView 渲染进程退出通知。
 * 修复资源流清理可能阻塞 WebView 会话关闭的问题。
 * 修复文件资源请求取消后文件可能未释放的问题。
-* 修复 Web 沙箱内 HTML 的脚本执行和滚动异常。
-* 修复 Web 页面加载完成回调丢失的问题。
+* Web：修复沙箱内 HTML 的脚本执行和滚动异常。
+* Web：修复页面加载完成回调丢失的问题。
+* Android：修复 WebView 会话结束时导航挂起的问题。
+* Android：WebView 渲染进程退出时，取消应用正在处理的资源请求。
+* Android：防止清理会话时漏发 WebView 渲染进程退出通知。
+* Android：在接口文档中说明滚动坐标使用设备像素。
+* Linux：修复网页地址变更的重复通知。
+* Linux：修复处理 JavaScript 警告框和确认框时的错误。
+* Linux：修复 Flutter 3.50 起在 Wayland 下不显示 WebView 的问题。
+* Linux：修复 Clang 14 和 GLib 2.72 的编译兼容性问题。
+* Windows：修复无法发送空请求体 POST 请求的问题。
+* Windows：修复本地文件页面的切换和回退异常。
+* iOS/macOS：修复正式构建中 JavaScript 控制台回调丢失的问题。
+* iOS/macOS：修复应用退出时，未完成的 JavaScript 调用可能导致的崩溃。
+* iOS/macOS：修复应用退出时页内查找可能导致的崩溃。
+* iOS/macOS：修复应用退出时，Cookie 和网站数据操作可能导致的崩溃。
+* iOS/macOS：修复应用退出时处理证书验证结果可能导致的崩溃。
 
 ## 1.5.2
 

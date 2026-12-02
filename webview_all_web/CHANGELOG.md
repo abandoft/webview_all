@@ -1,12 +1,24 @@
 ## 1.5.3
 
-* Fix navigation hangs when an Android WebView session ends.
-* Cancel app-handled resource requests when the Android WebView renderer exits.
-* Preserve Android WebView renderer exit notifications during session cleanup.
 * Fix resource stream cleanup stalling WebView session closure.
 * Fix files being left open when a resource request is cancelled.
-* Fix JavaScript execution and scrolling in sandboxed HTML on Web.
-* Fix missing page completion callbacks on Web.
+* Web: Fix JavaScript execution and scrolling in sandboxed HTML.
+* Web: Fix missing page completion callbacks.
+* Android: Fix navigation hangs when a WebView session ends.
+* Android: Cancel app-handled resource requests when the WebView renderer exits.
+* Android: Preserve WebView renderer exit notifications during session cleanup.
+* Android: Document the use of device pixels for scroll coordinates.
+* Linux: Fix repeated URL change notifications.
+* Linux: Fix errors when handling JavaScript alerts and confirmation dialogs.
+* Linux: Fix WebView visibility on Wayland with Flutter 3.50 and later.
+* Linux: Fix build compatibility with Clang 14 and GLib 2.72.
+* Windows: Fix POST requests with an empty body.
+* Windows: Fix navigation to and from local files.
+* iOS/macOS: Fix missing JavaScript console callbacks in release builds.
+* iOS/macOS: Fix a potential crash if a JavaScript call completes while the app is closing.
+* iOS/macOS: Fix a potential crash if a page search completes while the app is closing.
+* iOS/macOS: Fix a potential crash when cookie or website data operations finish while the app is closing.
+* iOS/macOS: Fix a potential crash when certificate validation finishes while the app is closing.
 
 ## 1.5.2
 
