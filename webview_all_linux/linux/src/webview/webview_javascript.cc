@@ -47,9 +47,12 @@ void update_history(LinuxWebView *webview) {
 
 void emit_url_change(LinuxWebView *webview) {
   const gchar *uri = webkit_web_view_get_uri(webview->web_view);
-  if (uri == nullptr) {
+  if (!webview->event_listening || uri == nullptr ||
+      g_strcmp0(webview->last_emitted_uri, uri) == 0) {
     return;
   }
+  g_free(webview->last_emitted_uri);
+  webview->last_emitted_uri = g_strdup(uri);
   FlValue *event = make_event("urlChanged");
   fl_value_set_string_take(event, "url", fl_value_new_string(uri));
   send_event(webview, event);

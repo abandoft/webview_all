@@ -750,6 +750,7 @@ static FlMethodErrorResponse *
 event_cancel_cb(FlEventChannel *channel, FlValue *args, gpointer user_data) {
   LinuxWebView *webview = static_cast<LinuxWebView *>(user_data);
   webview->event_listening = FALSE;
+  g_clear_pointer(&webview->last_emitted_uri, g_free);
   resolve_all_pending_requests(webview);
   return nullptr;
 }
@@ -825,6 +826,7 @@ void destroy_linux_webview(gpointer data) {
   g_hash_table_destroy(webview->js_channel_worlds);
   g_hash_table_destroy(webview->user_scripts);
   g_ptr_array_unref(webview->user_script_order);
+  g_clear_pointer(&webview->last_emitted_uri, g_free);
   g_clear_pointer(&webview->clip_region, cairo_region_destroy);
   g_free(webview);
 }

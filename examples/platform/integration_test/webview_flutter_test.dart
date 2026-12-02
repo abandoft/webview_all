@@ -522,6 +522,40 @@ return {
     expect(currentUrl, primaryUrl);
   });
 
+  testWidgets('Linux only reports actual URL changes', (tester) async {
+    final controller = WebViewController();
+    addTearDown(controller.platform.closeWebViewSession);
+    final urls = <String?>[];
+    var loaded = Completer<void>();
+    await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+    await controller.setNavigationDelegate(
+      NavigationDelegate(
+        onUrlChange: (change) => urls.add(change.url),
+        onPageFinished: (_) {
+          if (!loaded.isCompleted) loaded.complete();
+        },
+      ),
+    );
+    await tester.pumpWidget(WebViewWidget(controller: controller));
+    await controller.loadRequest(Uri.parse(primaryUrl));
+    await loaded.future.timeout(const Duration(seconds: 15));
+    expect(urls, [primaryUrl]);
+
+    loaded = Completer<void>();
+    await controller.reload();
+    await loaded.future.timeout(const Duration(seconds: 15));
+    expect(urls, [primaryUrl]);
+
+    await controller.runJavaScript(
+      'history.pushState({}, "", ${jsonEncode(secondaryUrl)})',
+    );
+    await _waitForCondition(
+      () => urls.contains(secondaryUrl),
+      reason: 'The same-document URL change was not reported.',
+    );
+    expect(urls, [primaryUrl, secondaryUrl]);
+  }, skip: !Platform.isLinux);
+
   testWidgets('Linux native view receives system pointer and keyboard input', (
     WidgetTester tester,
   ) async {

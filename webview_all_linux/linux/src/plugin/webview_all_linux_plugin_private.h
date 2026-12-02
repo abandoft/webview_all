@@ -36,6 +36,7 @@ typedef struct {
   FlMethodChannel *method_channel;
   FlEventChannel *event_channel;
   gboolean event_listening;
+  gchar *last_emitted_uri;
   GHashTable *pending_nav_decisions;
   GHashTable *pending_auth_requests;
   GHashTable *pending_permission_requests;
