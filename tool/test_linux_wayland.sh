@@ -9,7 +9,8 @@ fi
 
 runtime_dir=$(mktemp -d)
 export XDG_RUNTIME_DIR="$runtime_dir" WAYLAND_DISPLAY=webview-all-test
-weston --backend=x11-backend.so --shell=kiosk-shell.so --renderer=pixman \
+WAYLAND_DEBUG=server weston --backend=x11-backend.so \
+  --shell=kiosk-shell.so --renderer=pixman \
   --width=800 --height=600 --no-config --idle-time=0 \
   --socket="$WAYLAND_DISPLAY" >"$runtime_dir/weston.log" 2>&1 &
 weston_pid=$!
@@ -19,7 +20,9 @@ cleanup() {
   kill "$weston_pid" 2>/dev/null || true
   wait "$weston_pid" 2>/dev/null || true
   if (( status != 0 )); then
-    cat "$runtime_dir/weston.log" >&2
+    sed -n '1,32p' "$runtime_dir/weston.log" >&2
+    grep -E 'get_subsurface|wl_subsurface.*set_position|failed|error' \
+      "$runtime_dir/weston.log" | tail -n 40 >&2 || true
   fi
   rm -rf -- "$runtime_dir"
 }
@@ -37,7 +40,8 @@ fi
 
 cd "$(dirname "$0")/../examples/platform"
 flutter_log="$runtime_dir/flutter.log"
-if ! GDK_BACKEND=wayland LIBGL_ALWAYS_SOFTWARE=1 \
+# Use WebKit's non-DMA-BUF path in the nested software compositor.
+if ! GDK_BACKEND=wayland LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 \
   flutter --verbose test integration_test/webview_linux_wayland_test.dart \
     -d linux --reporter expanded >"$flutter_log" 2>&1; then
   tail -n 150 "$flutter_log"
