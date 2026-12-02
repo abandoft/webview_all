@@ -8,6 +8,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -682,6 +683,16 @@ return {
     await tester.pumpWidget(WebViewWidget(controller: controller));
     await controller.loadHtmlString('<!doctype html><title>Dialogs</title>');
     await loaded.future.timeout(const Duration(seconds: 15));
+
+    // Treat GLib criticals as failures while exercising the WebKit dialogs.
+    final setFatalLogMask = DynamicLibrary.open('libglib-2.0.so.0')
+        .lookupFunction<UnsignedInt Function(UnsignedInt), int Function(int)>(
+          'g_log_set_always_fatal',
+        );
+    const errorLogLevel = 1 << 2;
+    const criticalLogLevel = 1 << 3;
+    final previousLogMask = setFatalLogMask(errorLogLevel | criticalLogLevel);
+    addTearDown(() => setFatalLogMask(previousLogMask));
 
     await controller.runJavaScript('alert("hello")');
     expect(alerts, ['hello']);

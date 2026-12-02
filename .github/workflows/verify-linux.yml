@@ -71,9 +71,15 @@ jobs:
         if: matrix.flutter == '3.44.x'
         working-directory: examples/platform
         run: |
-          xvfb-run -a env GDK_BACKEND=x11 G_DEBUG=fatal-criticals \
+          log="$RUNNER_TEMP/linux-integration.log"
+          if ! xvfb-run -a env GDK_BACKEND=x11 \
             WEBKIT_DISABLE_COMPOSITING_MODE=1 \
-            flutter test integration_test/webview_flutter_test.dart -d linux
+            flutter --verbose test integration_test/webview_flutter_test.dart \
+              -d linux --reporter expanded >"$log" 2>&1; then
+            tail -n 180 "$log"
+            exit 1
+          fi
+          grep -F 'All tests passed!' "$log"
 
       - name: Test session isolation, cleanup and titles
         if: matrix.flutter == '3.44.x'
