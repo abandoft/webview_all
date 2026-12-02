@@ -1778,7 +1778,7 @@ class WindowsWebViewController extends PlatformWebViewController
 
     await _webviewController.loadRequest(
       url: params.uri.toString(),
-      method: params.method.serialize(),
+      method: params.method.serialize().toUpperCase(),
       headers: _serializeRequestHeaders(params.headers),
       body: params.body,
     );

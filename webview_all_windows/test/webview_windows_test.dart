@@ -2153,7 +2153,7 @@ void main() {
 
     expect(loadRequests, hasLength(1));
     expect(loadRequests.single.url, 'https://example.test/form');
-    expect(loadRequests.single.method, 'post');
+    expect(loadRequests.single.method, 'POST');
     expect(
       loadRequests.single.headers,
       'X-Test: yes\r\nContent-Type: application/octet-stream\r\n',

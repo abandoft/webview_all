@@ -405,6 +405,11 @@ WebviewHost::CreateWebResourceRequest(const std::string &url,
       return nullptr;
     }
     body_stream.attach(stream);
+  } else if (_stricmp(method.c_str(), "POST") == 0) {
+    // WebView2 expects a content stream for POST, including empty requests.
+    if (FAILED(CreateStreamOnHGlobal(nullptr, TRUE, body_stream.put()))) {
+      return nullptr;
+    }
   }
 
   wil::com_ptr<ICoreWebView2WebResourceRequest> request;

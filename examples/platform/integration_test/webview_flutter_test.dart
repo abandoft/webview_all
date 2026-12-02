@@ -37,13 +37,19 @@ Future<void> main() async {
     0,
   );
   unawaited(
-    server.forEach((HttpRequest request) {
+    server.forEach((HttpRequest request) async {
       if (request.uri.path == '/hello.txt') {
         request.response.writeln('Hello, world.');
       } else if (request.uri.path == '/secondary.txt') {
         request.response.writeln('How are you today?');
       } else if (request.uri.path == '/headers') {
         request.response.writeln('${request.headers}');
+      } else if (request.uri.path == '/empty-post') {
+        final int length = await request.fold<int>(
+          0,
+          (length, bytes) => length + bytes.length,
+        );
+        request.response.writeln('${request.method} $length');
       } else if (request.uri.path == '/favicon.ico') {
         request.response.statusCode = HttpStatus.notFound;
       } else if (request.uri.path == '/channel-sender/first.html' ||
@@ -122,7 +128,7 @@ parent.postMessage('frame-posted', location.origin);
       } else {
         fail('unexpected request: ${request.method} ${request.uri}');
       }
-      request.response.close();
+      await request.response.close();
     }),
   );
   final prefixUrl = 'http://${server.address.address}:${server.port}';
@@ -521,6 +527,41 @@ return {
     final String? currentUrl = await controller.currentUrl();
     expect(currentUrl, primaryUrl);
   });
+
+  testWidgets('Windows loads empty POST requests', (tester) async {
+    final controller = WebViewController();
+    addTearDown(controller.platform.closeWebViewSession);
+    await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+    var loaded = Completer<void>();
+    Uri? pendingUrl;
+    await controller.setNavigationDelegate(
+      NavigationDelegate(
+        onPageFinished: (url) {
+          if (url == pendingUrl.toString() && !loaded.isCompleted) {
+            loaded.complete();
+          }
+        },
+      ),
+    );
+    await tester.pumpWidget(WebViewWidget(controller: controller));
+
+    for (final Uint8List? body in [null, Uint8List(0)]) {
+      pendingUrl = Uri.parse('$prefixUrl/empty-post?provided=${body != null}');
+      loaded = Completer<void>();
+      await controller.loadRequest(
+        pendingUrl,
+        method: LoadRequestMethod.post,
+        body: body,
+      );
+      await loaded.future.timeout(const Duration(seconds: 15));
+      expect(
+        await controller.runJavaScriptReturningResult(
+          'document.body.innerText.trim()',
+        ),
+        'POST 0',
+      );
+    }
+  }, skip: !Platform.isWindows);
 
   testWidgets('Linux only reports actual URL changes', (tester) async {
     final controller = WebViewController();
