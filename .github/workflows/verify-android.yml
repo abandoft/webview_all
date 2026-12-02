@@ -79,6 +79,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Run Android integration tests
+        id: integration
         if: matrix.flutter == '3.44.x'
         timeout-minutes: 30
         uses: reactivecircus/android-emulator-runner@v2
@@ -88,9 +89,12 @@ jobs:
           arch: x86_64
           disable-animations: true
           working-directory: examples/platform
-          script: >-
-            flutter drive --no-pub
-            --driver=test_driver/integration_test.dart
-            --target=integration_test/webview_android_test.dart
-            --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk
-            -d emulator-5554 --timeout=1200
+          script: bash ../../tool/run_android_integration_tests.sh
+
+      - name: Upload Android integration diagnostics
+        if: failure() && steps.integration.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-integration-diagnostics-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/android-integration-diagnostics
+          if-no-files-found: ignore
