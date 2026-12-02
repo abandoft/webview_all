@@ -1,3 +1,8 @@
+## 1.5.4
+
+* Remove Material deprecation warnings on Flutter 3.50+.
+* OHOS: Fix a false positive in static analysis of platform views with standard Flutter.
+
 ## 1.5.3
 
 * Fix resource stream cleanup stalling WebView session closure.
