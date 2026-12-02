@@ -244,14 +244,14 @@ class WebViewResourceBridge {
   /// Session disposal waits for owned file handles because an application
   /// stream's cancellation callback may itself await session disposal.
   Future<void> close({bool waitForStreams = true}) {
-    final cleanup = _closeFuture ??= Future<void>.sync(() {
+    final cleanup = _closeFuture ??= Future<void>.sync(() async {
       _closedSignal.complete();
       _delegate = null;
       _channelFinalizer.detach(this);
       _channel.setMethodCallHandler(null);
       final filesClosed = Future.wait<void>(_fileReleases);
       _fileCloseFuture = filesClosed;
-      return Future.wait<void>([_cancelAll(), filesClosed]);
+      await Future.wait<void>([_cancelAll(), filesClosed]);
     });
     return waitForStreams ? cleanup : (_fileCloseFuture ?? cleanup);
   }
