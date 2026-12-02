@@ -161,8 +161,13 @@ jobs:
 
       - name: Install native dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes clang cmake dbus imagemagick libgtk-3-dev \
+          # Use Ubuntu's main archive when the regional runner mirror is slow.
+          sudo sed -i -E 's#https?://[a-z0-9.-]+\.ec2\.archive\.ubuntu\.com/ubuntu/?#https://archive.ubuntu.com/ubuntu/#g' \
+            /etc/apt/sources.list.d/ubuntu.sources
+          apt_options=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
+          sudo apt-get "${apt_options[@]}" update
+          sudo apt-get "${apt_options[@]}" install --yes --no-install-recommends \
+            clang cmake dbus imagemagick libgl1-mesa-dri libgtk-3-dev \
             libwebkit2gtk-4.1-dev ninja-build pkg-config weston xauth xdotool xvfb
 
       - name: Setup Flutter
