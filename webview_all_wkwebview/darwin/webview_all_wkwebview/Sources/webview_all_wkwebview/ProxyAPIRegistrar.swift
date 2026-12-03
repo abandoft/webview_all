@@ -89,6 +89,19 @@ open class ProxyAPIRegistrar: WebKitLibraryPigeonProxyApiRegistrar {
       }
     }
   }
+
+  /// KVO can arrive on a background thread. Check the engine state on the main thread before sending.
+  func dispatchNotificationToDart(
+    _ methodName: String,
+    send: @escaping (@escaping (Result<Void, PigeonError>) -> Void) -> Void
+  ) {
+    dispatchOnMainThread { onFailure in
+      guard !self.ignoreCallsToDart else { return }
+      send { result in
+        if case .failure(let error) = result { onFailure(methodName, error) }
+      }
+    }
+  }
 }
 
 extension WebKitLibraryPigeonProxyApiRegistrar {

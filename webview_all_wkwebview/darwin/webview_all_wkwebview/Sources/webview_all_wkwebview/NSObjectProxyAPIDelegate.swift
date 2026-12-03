@@ -7,7 +7,7 @@ import Foundation
 /// Implementation of `NSObject` that calls to Dart in callback methods.
 class NSObjectImpl: NSObject {
   let api: PigeonApiProtocolNSObject
-  unowned let registrar: ProxyAPIRegistrar
+  private weak var registrar: ProxyAPIRegistrar?
 
   init(api: PigeonApiProtocolNSObject, registrar: ProxyAPIRegistrar) {
     self.api = api
@@ -46,14 +46,10 @@ class NSObjectImpl: NSObject {
       wrapperKeys = nil
     }
 
-    registrar.dispatchOnMainThread { onFailure in
+    registrar.dispatchNotificationToDart("NSObject.observeValue") { reply in
       api.observeValue(
-        pigeonInstance: instance, keyPath: keyPath, object: object as? NSObject, change: wrapperKeys
-      ) { result in
-        if case .failure(let error) = result {
-          onFailure("NSObject.observeValue", error)
-        }
-      }
+        pigeonInstance: instance, keyPath: keyPath, object: object as? NSObject,
+        change: wrapperKeys, completion: reply)
     }
   }
 
@@ -61,6 +57,7 @@ class NSObjectImpl: NSObject {
     forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?,
     context: UnsafeMutableRawPointer?
   ) {
+    guard let registrar else { return }
     NSObjectImpl.handleObserveValue(
       withApi: api, registrar: registrar, instance: self as NSObject, forKeyPath: keyPath,
       of: object, change: change,

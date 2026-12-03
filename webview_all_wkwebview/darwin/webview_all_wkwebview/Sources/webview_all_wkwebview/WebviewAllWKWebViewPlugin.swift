@@ -4,7 +4,6 @@
 
 #if os(iOS)
   import Flutter
-  import ObjectiveC
   import UIKit
 #elseif os(macOS)
   import FlutterMacOS
@@ -45,7 +44,6 @@ public class WebviewAllWKWebViewPlugin: NSObject, FlutterPlugin {
     #if os(iOS)
       plugin.registerForCompatibilityLookup(binaryMessenger: binaryMessenger)
       registrar.addApplicationDelegate(plugin)
-      plugin.registerForSceneLifeCycle(with: registrar)
       registrar.register(
         viewFactory, withId: webviewAllWKWebViewPlatformViewType + "/gesture/eager",
         gestureRecognizersBlockingPolicy: FlutterPlatformViewGestureRecognizersBlockingPolicyEager)
@@ -72,6 +70,7 @@ public class WebviewAllWKWebViewPlugin: NSObject, FlutterPlugin {
   }
 
   private func tearDownProxyAPIRegistrar() {
+    proxyApiRegistrar?.ignoreCallsToDart = true
     browserChannel?.close()
     browserChannel = nil
     resourceChannel?.close()
@@ -84,7 +83,6 @@ public class WebviewAllWKWebViewPlugin: NSObject, FlutterPlugin {
         self.compatibilityBinaryMessenger = nil
       }
     #endif
-    proxyApiRegistrar?.ignoreCallsToDart = true
     proxyApiRegistrar?.tearDown()
     try? proxyApiRegistrar?.instanceManager.removeAllObjects()
     proxyApiRegistrar = nil
@@ -97,35 +95,15 @@ public class WebviewAllWKWebViewPlugin: NSObject, FlutterPlugin {
       tearDownProxyAPIRegistrar()
     }
 
+    // Older native hosts could call this public selector directly.
+    @available(*, deprecated, message: "WebView channels follow the Flutter engine lifetime.")
     @objc(sceneDidDisconnect:)
-    public func sceneDidDisconnect(_ scene: UIScene) {
-      tearDownProxyAPIRegistrar()
-    }
+    public func sceneDidDisconnect(_ scene: UIScene) {}
 
     private func registerForCompatibilityLookup(binaryMessenger: FlutterBinaryMessenger) {
       let messengerObject = binaryMessenger as AnyObject
       compatibilityBinaryMessenger = messengerObject
       WebviewAllWKWebViewPluginLookup.register(self, for: binaryMessenger)
-    }
-
-    private func registerForSceneLifeCycle(with registrar: FlutterPluginRegistrar) {
-      let addSceneDelegateSelector = NSSelectorFromString("addSceneDelegate:")
-      guard
-        let registrarObject = registrar as? NSObject,
-        registrarObject.responds(to: addSceneDelegateSelector),
-        let sceneLifeCycleProtocol = NSProtocolFromString("FlutterSceneLifeCycleDelegate")
-      else {
-        return
-      }
-
-      if !class_conformsToProtocol(WebviewAllWKWebViewPlugin.self, sceneLifeCycleProtocol) {
-        _ = class_addProtocol(WebviewAllWKWebViewPlugin.self, sceneLifeCycleProtocol)
-      }
-      guard class_conformsToProtocol(WebviewAllWKWebViewPlugin.self, sceneLifeCycleProtocol) else {
-        return
-      }
-
-      registrarObject.perform(addSceneDelegateSelector, with: self)
     }
   }
 #endif

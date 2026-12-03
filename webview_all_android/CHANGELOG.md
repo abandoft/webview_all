@@ -1,3 +1,9 @@
+## 1.5.5
+
+* iOS: Fix WebViews failing when reusing an engine after a scene disconnects.
+* iOS/macOS: Prevent crashes from title or other property changes after engine teardown.
+* iOS/macOS: Prevent crashes from JavaScript channel messages after engine teardown.
+
 ## 1.5.4
 
 * Remove Material deprecation warnings on Flutter 3.50+.

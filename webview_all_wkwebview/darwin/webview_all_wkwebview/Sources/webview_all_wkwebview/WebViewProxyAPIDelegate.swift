@@ -43,7 +43,12 @@ class WebViewImpl: WKWebView {
   var navigationPolicyGeneration: UInt64 = 0
 
   let api: PigeonApiProtocolWKWebView
-  unowned let registrar: ProxyAPIRegistrar
+  private weak var registrar: ProxyAPIRegistrar?
+
+  var attachedRegistrar: ProxyAPIRegistrar? {
+    guard let registrar, !registrar.ignoreCallsToDart else { return nil }
+    return registrar
+  }
 
   init(
     api: PigeonApiProtocolWKWebView, registrar: ProxyAPIRegistrar, frame: CGRect,
@@ -67,6 +72,7 @@ class WebViewImpl: WKWebView {
     forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?,
     context: UnsafeMutableRawPointer?
   ) {
+    guard let registrar else { return }
     NSObjectImpl.handleObserveValue(
       withApi: (api as! PigeonApiWKWebView).pigeonApiNSObject, registrar: registrar,
       instance: self as NSObject,
