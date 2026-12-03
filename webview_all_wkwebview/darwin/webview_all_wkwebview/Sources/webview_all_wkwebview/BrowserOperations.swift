@@ -132,7 +132,8 @@ final class BrowserOperationsChannel {
         #endif
         return
       case "createRelatedView":
-        guard let source = view as? WebViewImpl, let manager = self.registrar?.instanceManager
+        guard let source = view as? WebViewImpl, let registrar = source.registrar,
+          let manager = self.registrar?.instanceManager
         else {
           result(nil)
           return
@@ -142,7 +143,7 @@ final class BrowserOperationsChannel {
         configuration.preferences = configuration.preferences.copy() as! WKPreferences
         ResourceSchemeHandler.install(on: configuration)
         let child = WebViewImpl(
-          api: source.api, registrar: source.registrar, frame: .zero, configuration: configuration)
+          api: source.api, registrar: registrar, frame: .zero, configuration: configuration)
         let childConfiguration = child.configuration
         BrowserProfiles.track(childConfiguration, store: childConfiguration.websiteDataStore, manager: manager)
         self.observe(child).contentJavaScriptOverride =
@@ -358,7 +359,7 @@ final class BrowserOperationsChannel {
     action: WKNavigationAction
   ) -> WKWebView? {
     guard let parent = record(view), !parent.denyWindows, let owner = parent.owner,
-      let source = view as? WebViewImpl
+      let source = view as? WebViewImpl, let registrar = source.registrar
     else { return nil }
     // Keep WebKit's related configuration and store, but never share scripts,
     // message handlers or resource delegates with the opener.
@@ -366,7 +367,7 @@ final class BrowserOperationsChannel {
     configuration.preferences = configuration.preferences.copy() as! WKPreferences
     ResourceSchemeHandler.install(on: configuration)
     let child = WebViewImpl(
-      api: source.api, registrar: source.registrar,
+      api: source.api, registrar: registrar,
       frame: .zero, configuration: configuration)
     let childRecord = owner.observe(child)
     // Related configurations share webpage preferences. Apply the child's

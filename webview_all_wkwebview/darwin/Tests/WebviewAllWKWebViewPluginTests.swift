@@ -2,6 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+import WebKit
 import XCTest
 
 @testable import webview_all_wkwebview
@@ -44,6 +45,43 @@ class WebviewAllWKWebViewPluginTests: XCTestCase {
       XCTAssertTrue(plugin.conforms(to: sceneLifeCycleProtocol!))
     }
 
+    @MainActor func testSceneDisconnectKeepsRegistrarUntilEngineDetach() throws {
+      let registry = TestRegistry()
+      let registrar = try XCTUnwrap(registry.registrar(forPlugin: "webview_all_wkwebview"))
+      WebviewAllWKWebViewPlugin.register(with: registrar)
+
+      let plugin = try XCTUnwrap(registry.registrar.plugin)
+      let active = try XCTUnwrap(plugin.proxyApiRegistrar)
+      let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first)
+      let disconnect = NSSelectorFromString("sceneDidDisconnect:")
+      if plugin.responds(to: disconnect) {
+        _ = plugin.perform(disconnect, with: scene)
+      }
+
+      XCTAssertIdentical(plugin.proxyApiRegistrar, active)
+      plugin.detachFromEngine(for: registrar)
+      XCTAssertNil(plugin.proxyApiRegistrar)
+    }
+
+    @MainActor func testTitleObservationStopsAtEngineDetach() {
+      let messenger = TestBinaryMessenger()
+      let registrar = ObservationRegistrar(binaryMessenger: messenger)
+      let plugin = WebviewAllWKWebViewPlugin(binaryMessenger: messenger)
+      plugin.proxyApiRegistrar = registrar
+      let api = PigeonApiWKWebView(pigeonRegistrar: registrar, delegate: WebViewProxyAPIDelegate())
+      let view = WebViewImpl(
+        api: api, registrar: registrar, frame: .zero, configuration: WKWebViewConfiguration())
+      let title = #keyPath(WKWebView.title)
+      view.addObserver(view, forKeyPath: title, options: [.initial, .new], context: nil)
+      defer { view.removeObserver(view, forKeyPath: title) }
+      XCTAssertEqual(registrar.dispatchCount, 1)
+
+      plugin.detachFromEngine(for: TestRegistry().registrar)
+      view.willChangeValue(forKey: title)
+      view.didChangeValue(forKey: title)
+      XCTAssertEqual(registrar.dispatchCount, 1, "A detached engine received a title observation")
+    }
+
     func testApplicationTerminationReleasesTheInstanceManager() {
       let plugin = WebviewAllWKWebViewPlugin(binaryMessenger: TestBinaryMessenger())
       let view = UIView()
@@ -62,3 +100,15 @@ class WebviewAllWKWebViewPluginTests: XCTestCase {
     }
   #endif
 }
+
+#if os(iOS)
+  private final class ObservationRegistrar: ProxyAPIRegistrar {
+    var dispatchCount = 0
+
+    override func dispatchOnMainThread(
+      execute work: @escaping (@escaping (String, PigeonError) -> Void) -> Void
+    ) {
+      dispatchCount += 1
+    }
+  }
+#endif

@@ -72,6 +72,7 @@ public class WebviewAllWKWebViewPlugin: NSObject, FlutterPlugin {
   }
 
   private func tearDownProxyAPIRegistrar() {
+    proxyApiRegistrar?.ignoreCallsToDart = true
     browserChannel?.close()
     browserChannel = nil
     resourceChannel?.close()
@@ -84,7 +85,6 @@ public class WebviewAllWKWebViewPlugin: NSObject, FlutterPlugin {
         self.compatibilityBinaryMessenger = nil
       }
     #endif
-    proxyApiRegistrar?.ignoreCallsToDart = true
     proxyApiRegistrar?.tearDown()
     try? proxyApiRegistrar?.instanceManager.removeAllObjects()
     proxyApiRegistrar = nil
@@ -94,11 +94,6 @@ public class WebviewAllWKWebViewPlugin: NSObject, FlutterPlugin {
 #if os(iOS)
   extension WebviewAllWKWebViewPlugin: FlutterApplicationLifeCycleDelegate {
     public func applicationWillTerminate(_ application: UIApplication) {
-      tearDownProxyAPIRegistrar()
-    }
-
-    @objc(sceneDidDisconnect:)
-    public func sceneDidDisconnect(_ scene: UIScene) {
       tearDownProxyAPIRegistrar()
     }
 
