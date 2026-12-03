@@ -146,19 +146,17 @@ emulate missing view APIs.
 These compatibility decisions are handled by `webview_all_wkwebview`, not by
 the main `webview_all` controller.
 
-## Engine Shutdown
+## <span id="engine-shutdown">Engine lifecycle</span>
 
-The child plugin performs idempotent teardown when the iOS application
-terminates, a supported scene disconnects, or the Flutter engine detaches:
-calls to Dart are disabled and Pigeon handlers and instances are cleared.
-Repeated lifecycle callbacks are harmless. macOS continues to use Flutter's
-engine-detach callback.
+On iOS, a scene can disconnect while its Flutter engine keeps running. A new
+WebView can use the same engine in another window. On iOS and macOS, the plugin
+releases its channels when the engine detaches. It also releases them when the
+iOS app terminates. A native WebView that outlives the engine stops forwarding
+property changes and JavaScript channel messages to Dart.
 
-Scene lifecycle registration is enabled automatically when the Flutter engine
-exposes the public scene protocol. The iOS native `WKWebView` accessor also
-accepts a `FlutterPluginRegistrar`: it uses Flutter's registrar lookup when
-available and an engine-isolated compatibility lookup on earlier supported
-Flutter versions. No host application changes are required.
+On iOS, you can use a `FlutterPluginRegistrar` to look up a native `WKWebView`
+belonging to that engine. The plugin uses Flutter's registrar lookup when
+available and provides the same lookup on earlier supported Flutter versions.
 
 ## Known Limits
 

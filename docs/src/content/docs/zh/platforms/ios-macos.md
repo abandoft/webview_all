@@ -108,17 +108,14 @@ macOS 与 iOS 共用 Dart 包。macOS 端只使用公开原生 WebKit API，并�
 
 这些兼容逻辑由 `webview_all_wkwebview` 子插件负责，主 `webview_all` Controller 不再包含 macOS 特判。
 
-## Engine 关闭
+## <span id="engine-关闭">引擎生命周期</span>
 
-子插件会在 iOS application termination、受支持的 scene disconnect 或 Flutter
-engine detach 时进行幂等清理：停止向 Dart 发消息，并移除 Pigeon handler 和
-instance；生命周期回调重复到达也不会出错。macOS 继续使用 Flutter 的 engine
-detach 回调。
+iOS 窗口断开连接后，如果 Flutter 引擎仍在运行，其他窗口仍可使用同一引擎创建
+WebView。iOS 和 macOS 会在引擎分离时释放插件通道，iOS 应用终止时也会释放。
+此后仍由原生代码持有的 WebView 会停止向 Dart 转发属性变化和 JavaScript 通道消息。
 
-当 Flutter engine 提供公开 scene 协议时，插件会自动注册 scene 生命周期。
-iOS 原生 `WKWebView` 访问入口也支持传入 `FlutterPluginRegistrar`：可用时使用
-Flutter 官方 registrar 查询，较早的受支持 Flutter 版本使用按 engine 隔离的兼容
-查询，无需修改宿主应用。
+在 iOS 上，可以通过 `FlutterPluginRegistrar` 查询所属引擎的原生 `WKWebView`。
+插件优先使用 Flutter 提供的查询接口，在较早的受支持版本上也提供相同能力。
 
 ## 网页缩放
 
