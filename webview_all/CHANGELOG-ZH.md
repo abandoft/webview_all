@@ -1,3 +1,9 @@
+## 1.5.5
+
+* iOS：修复窗口断开后复用引擎时 WebView 失效的问题。
+* iOS/macOS：修复引擎销毁后标题等属性更新引发的崩溃。
+* iOS/macOS：修复引擎销毁后 JavaScript 通道消息引发的崩溃。
+
 ## 1.5.4
 
 * 消除 Flutter 3.50+ 的 Material 弃用提示。
