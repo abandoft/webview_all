@@ -7,7 +7,7 @@ import WebKit
 /// Implementation of `WKScriptMessageHandler` that calls to Dart in callback methods.
 class ScriptMessageHandlerImpl: NSObject, WKScriptMessageHandler {
   let api: PigeonApiProtocolWKScriptMessageHandler
-  unowned let registrar: ProxyAPIRegistrar
+  private weak var registrar: ProxyAPIRegistrar?
 
   init(api: PigeonApiProtocolWKScriptMessageHandler, registrar: ProxyAPIRegistrar) {
     self.api = api
@@ -17,14 +17,11 @@ class ScriptMessageHandlerImpl: NSObject, WKScriptMessageHandler {
   func userContentController(
     _ userContentController: WKUserContentController, didReceive message: WKScriptMessage
   ) {
-    registrar.dispatchOnMainThread { onFailure in
+    registrar?.dispatchNotificationToDart("WKScriptMessageHandler.didReceiveScriptMessage") {
+      reply in
       self.api.didReceiveScriptMessage(
-        pigeonInstance: self, controller: userContentController, message: message
-      ) { result in
-        if case .failure(let error) = result {
-          onFailure("WKScriptMessageHandler.didReceiveScriptMessage", error)
-        }
-      }
+        pigeonInstance: self, controller: userContentController, message: message, completion: reply
+      )
     }
   }
 }
