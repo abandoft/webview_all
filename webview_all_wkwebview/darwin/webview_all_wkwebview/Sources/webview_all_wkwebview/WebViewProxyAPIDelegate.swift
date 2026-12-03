@@ -72,7 +72,7 @@ class WebViewImpl: WKWebView {
     forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?,
     context: UnsafeMutableRawPointer?
   ) {
-    guard let registrar, !registrar.ignoreCallsToDart else { return }
+    guard let registrar else { return }
     NSObjectImpl.handleObserveValue(
       withApi: (api as! PigeonApiWKWebView).pigeonApiNSObject, registrar: registrar,
       instance: self as NSObject,

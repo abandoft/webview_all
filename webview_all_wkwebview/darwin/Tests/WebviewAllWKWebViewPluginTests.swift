@@ -71,25 +71,6 @@ class WebviewAllWKWebViewPluginTests: XCTestCase {
       XCTAssertNil(plugin.proxyApiRegistrar)
     }
 
-    @MainActor func testTitleObservationStopsAtEngineDetach() {
-      let messenger = TestBinaryMessenger()
-      let registrar = ObservationRegistrar(binaryMessenger: messenger)
-      let plugin = WebviewAllWKWebViewPlugin(binaryMessenger: messenger)
-      plugin.proxyApiRegistrar = registrar
-      let api = PigeonApiWKWebView(pigeonRegistrar: registrar, delegate: WebViewProxyAPIDelegate())
-      let view = WebViewImpl(
-        api: api, registrar: registrar, frame: .zero, configuration: WKWebViewConfiguration())
-      let title = #keyPath(WKWebView.title)
-      view.addObserver(view, forKeyPath: title, options: [.initial, .new], context: nil)
-      defer { view.removeObserver(view, forKeyPath: title) }
-      XCTAssertEqual(registrar.dispatchCount, 1)
-
-      plugin.detachFromEngine(for: TestRegistry().registrar)
-      view.willChangeValue(forKey: title)
-      view.didChangeValue(forKey: title)
-      XCTAssertEqual(registrar.dispatchCount, 1, "A detached engine received a title observation")
-    }
-
     func testApplicationTerminationReleasesTheInstanceManager() {
       let plugin = WebviewAllWKWebViewPlugin(binaryMessenger: TestBinaryMessenger())
       let view = UIView()
@@ -107,21 +88,49 @@ class WebviewAllWKWebViewPluginTests: XCTestCase {
       XCTAssertNil(plugin.proxyApiRegistrar)
     }
   #endif
+
+  @MainActor func testTitleNotificationsStopWhenTheEngineDetaches() async throws {
+    let messenger = LifecycleMessenger()
+    let plugin = WebviewAllWKWebViewPlugin(binaryMessenger: messenger)
+    weak var releasedRegistrar: ProxyAPIRegistrar?
+    let view: WebViewImpl
+    do {
+      let registrar = try XCTUnwrap(plugin.proxyApiRegistrar)
+      releasedRegistrar = registrar
+      view = WebViewImpl(
+        api: registrar.apiDelegate.pigeonApiWKWebView(registrar), registrar: registrar,
+        frame: .zero, configuration: WKWebViewConfiguration())
+      registrar.instanceManager.addDartCreatedInstance(view, withIdentifier: 1)
+    }
+
+    let observed = expectation(description: "Title notification sent to Dart")
+    var titleMessages = 0
+    messenger.didSend = { channel in
+      if channel == "com.abandoft.pigeon.webview_all_wkwebview.NSObject.observeValue" {
+        titleMessages += 1
+        if titleMessages == 1 { observed.fulfill() }
+      }
+    }
+    let title = #keyPath(WKWebView.title)
+    func notifyTitleChange() {
+      view.willChangeValue(forKey: title)
+      view.didChangeValue(forKey: title)
+    }
+    view.addObserver(view, forKeyPath: title, options: [.initial, .new], context: nil)
+    defer { view.removeObserver(view, forKeyPath: title) }
+    await fulfillment(of: [observed], timeout: 5)
+
+    notifyTitleChange()
+    plugin.detachFromEngine(for: TestFlutterPluginRegistrar())
+    await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+    XCTAssertNil(releasedRegistrar)
+    notifyTitleChange()
+    XCTAssertEqual(titleMessages, 1)
+  }
 }
 
-#if os(iOS)
-  private final class ObservationRegistrar: ProxyAPIRegistrar {
-    var dispatchCount = 0
-
-    override func dispatchOnMainThread(
-      execute work: @escaping (@escaping (String, PigeonError) -> Void) -> Void
-    ) {
-      dispatchCount += 1
-    }
-  }
-#endif
-
 private final class LifecycleMessenger: TestBinaryMessenger {
+  var didSend: ((String) -> Void)?
   private(set) var handlers: [String: FlutterBinaryMessageHandler] = [:]
 
   override func setMessageHandlerOnChannel(
@@ -134,6 +143,7 @@ private final class LifecycleMessenger: TestBinaryMessenger {
   override func send(
     onChannel channel: String, message: Data?, binaryReply callback: FlutterBinaryReply? = nil
   ) {
+    didSend?(channel)
     callback?(FlutterStandardMessageCodec.sharedInstance().encode([NSNull()]))
   }
 }
