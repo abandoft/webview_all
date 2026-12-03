@@ -171,7 +171,7 @@ class TestFlutterTextureRegistry: NSObject, FlutterTextureRegistry {
 
 class TestFlutterPluginRegistrar: NSObject, FlutterPluginRegistrar {
   var engineIdentifier: Int64 { 0 }
-  let testBinaryMessenger = TestBinaryMessenger()
+  let testBinaryMessenger: TestBinaryMessenger
   var publishedValue: NSObject?
   var registeredViewType: String?
   var supportsOfficialPublishedValueLookup = true
@@ -179,9 +179,13 @@ class TestFlutterPluginRegistrar: NSObject, FlutterPluginRegistrar {
     return publishedValue as? WebviewAllWKWebViewPlugin
   }
 
+  init(binaryMessenger: TestBinaryMessenger = TestBinaryMessenger()) {
+    testBinaryMessenger = binaryMessenger
+  }
+
   #if os(iOS)
     var viewController: UIViewController?
-    var sceneDelegate: AnyObject?
+    weak var sceneDelegate: (any FlutterSceneLifeCycleDelegate)?
     var registeredGesturePolicies: [String: FlutterPlatformViewGestureRecognizersBlockingPolicy] = [:]
 
     func messenger() -> FlutterBinaryMessenger {
@@ -205,7 +209,7 @@ class TestFlutterPluginRegistrar: NSObject, FlutterPluginRegistrar {
     }
 
     func addSceneDelegate(_ delegate: any FlutterSceneLifeCycleDelegate) {
-      sceneDelegate = delegate as AnyObject
+      sceneDelegate = delegate
     }
   #elseif os(macOS)
     var view: NSView?

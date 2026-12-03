@@ -10,6 +10,8 @@ import XCTest
 #if os(iOS)
   import Flutter
   import UIKit
+#elseif os(macOS)
+  import FlutterMacOS
 #endif
 
 class WebviewAllWKWebViewPluginTests: XCTestCase {
@@ -21,6 +23,8 @@ class WebviewAllWKWebViewPluginTests: XCTestCase {
       let policies = registry.registrar.registeredGesturePolicies
       let prefix = "com.abandoft.webview_all_wkwebview/webview/gesture/"
       XCTAssertEqual(
+        registry.registrar.registeredViewType, "com.abandoft.webview_all_wkwebview/webview")
+      XCTAssertEqual(
         policies[prefix + "eager"], FlutterPlatformViewGestureRecognizersBlockingPolicyEager)
       XCTAssertEqual(
         policies[prefix + "waitUntilTouchesEnded"],
@@ -29,37 +33,41 @@ class WebviewAllWKWebViewPluginTests: XCTestCase {
       XCTAssertEqual(policies.count, 3)
     }
 
-    @MainActor func testRegisterAddsSceneLifeCycleDelegateWhenSupported() {
-      let registry = TestRegistry()
-      let registrar = registry.registrar(forPlugin: "")!
-
+    @MainActor func testNewWebViewCanEvaluateJavaScriptAfterSceneDisconnect() async throws {
+      let messenger = LifecycleMessenger()
+      let registrar = TestFlutterPluginRegistrar(binaryMessenger: messenger)
       WebviewAllWKWebViewPlugin.register(with: registrar)
-
-      let plugin = registry.registrar.plugin!
-      XCTAssertEqual(
-        registry.registrar.registeredViewType,
-        "com.abandoft.webview_all_wkwebview/webview")
-      XCTAssertTrue(registry.registrar.sceneDelegate === plugin)
-      let sceneLifeCycleProtocol = NSProtocolFromString("FlutterSceneLifeCycleDelegate")
-      XCTAssertNotNil(sceneLifeCycleProtocol)
-      XCTAssertTrue(plugin.conforms(to: sceneLifeCycleProtocol!))
-    }
-
-    @MainActor func testSceneDisconnectKeepsRegistrarUntilEngineDetach() throws {
-      let registry = TestRegistry()
-      let registrar = try XCTUnwrap(registry.registrar(forPlugin: "webview_all_wkwebview"))
-      WebviewAllWKWebViewPlugin.register(with: registrar)
-
-      let plugin = try XCTUnwrap(registry.registrar.plugin)
-      let active = try XCTUnwrap(plugin.proxyApiRegistrar)
+      let plugin = try XCTUnwrap(registrar.plugin)
       let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first)
-      let disconnect = NSSelectorFromString("sceneDidDisconnect:")
-      if plugin.responds(to: disconnect) {
-        _ = plugin.perform(disconnect, with: scene)
-      }
+      registrar.sceneDelegate?.sceneDidDisconnect?(scene)
+      // A native host built against an older release can still send the selector directly.
+      let disconnect = #selector(UISceneDelegate.sceneDidDisconnect(_:))
+      guard plugin.responds(to: disconnect) else { return XCTFail("Missing sceneDidDisconnect:") }
+      _ = plugin.perform(disconnect, with: scene)
 
-      XCTAssertIdentical(plugin.proxyApiRegistrar, active)
+      let active = try XCTUnwrap(plugin.proxyApiRegistrar)
+      let prefix = "com.abandoft.pigeon.webview_all_wkwebview.UIViewWKWebView."
+      let create = try XCTUnwrap(messenger.handlers[prefix + "pigeon_defaultConstructor"])
+      let evaluate = try XCTUnwrap(messenger.handlers[prefix + "evaluateJavaScript"])
+      let configuration = WKWebViewConfiguration()
+      active.instanceManager.addDartCreatedInstance(configuration, withIdentifier: 1)
+      let viewID: Int64 = 2
+      let created = expectation(description: "WebView created")
+      create(active.codec.encode([viewID, configuration])) { _ in created.fulfill() }
+      await fulfillment(of: [created], timeout: 5)
+
+      let view: WKWebView? = active.instanceManager.instance(forIdentifier: viewID)
+      let webView = try XCTUnwrap(view)
+      let evaluated = expectation(description: "JavaScript result received")
+      evaluate(active.codec.encode([webView, "6 * 7"])) { data in
+        let result = data.flatMap { active.codec.decode($0) as? [NSNumber] }
+        XCTAssertEqual(result?.first?.intValue, 42)
+        evaluated.fulfill()
+      }
+      await fulfillment(of: [evaluated], timeout: 5)
+
       plugin.detachFromEngine(for: registrar)
+      XCTAssertNil(messenger.handlers[prefix + "evaluateJavaScript"])
       XCTAssertNil(plugin.proxyApiRegistrar)
     }
 
@@ -112,3 +120,20 @@ class WebviewAllWKWebViewPluginTests: XCTestCase {
     }
   }
 #endif
+
+private final class LifecycleMessenger: TestBinaryMessenger {
+  private(set) var handlers: [String: FlutterBinaryMessageHandler] = [:]
+
+  override func setMessageHandlerOnChannel(
+    _ channel: String, binaryMessageHandler handler: FlutterBinaryMessageHandler? = nil
+  ) -> FlutterBinaryMessengerConnection {
+    handlers[channel] = handler
+    return 0
+  }
+
+  override func send(
+    onChannel channel: String, message: Data?, binaryReply callback: FlutterBinaryReply? = nil
+  ) {
+    callback?(FlutterStandardMessageCodec.sharedInstance().encode([NSNull()]))
+  }
+}
