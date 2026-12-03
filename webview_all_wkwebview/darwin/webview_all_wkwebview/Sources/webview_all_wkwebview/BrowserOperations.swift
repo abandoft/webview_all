@@ -132,9 +132,7 @@ final class BrowserOperationsChannel {
         #endif
         return
       case "createRelatedView":
-        guard let source = view as? WebViewImpl, let registrar = source.registrar,
-          let manager = self.registrar?.instanceManager
-        else {
+        guard let source = view as? WebViewImpl, let registrar = source.attachedRegistrar else {
           result(nil)
           return
         }
@@ -145,6 +143,7 @@ final class BrowserOperationsChannel {
         let child = WebViewImpl(
           api: source.api, registrar: registrar, frame: .zero, configuration: configuration)
         let childConfiguration = child.configuration
+        let manager = registrar.instanceManager
         BrowserProfiles.track(childConfiguration, store: childConfiguration.websiteDataStore, manager: manager)
         self.observe(child).contentJavaScriptOverride =
           configuration.defaultWebpagePreferences.allowsContentJavaScript
@@ -359,7 +358,7 @@ final class BrowserOperationsChannel {
     action: WKNavigationAction
   ) -> WKWebView? {
     guard let parent = record(view), !parent.denyWindows, let owner = parent.owner,
-      let source = view as? WebViewImpl, let registrar = source.registrar
+      let source = view as? WebViewImpl, let registrar = source.attachedRegistrar
     else { return nil }
     // Keep WebKit's related configuration and store, but never share scripts,
     // message handlers or resource delegates with the opener.

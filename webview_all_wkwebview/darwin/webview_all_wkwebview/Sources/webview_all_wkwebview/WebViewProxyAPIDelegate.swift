@@ -43,7 +43,12 @@ class WebViewImpl: WKWebView {
   var navigationPolicyGeneration: UInt64 = 0
 
   let api: PigeonApiProtocolWKWebView
-  weak var registrar: ProxyAPIRegistrar?
+  private weak var registrar: ProxyAPIRegistrar?
+
+  var attachedRegistrar: ProxyAPIRegistrar? {
+    guard let registrar, !registrar.ignoreCallsToDart else { return nil }
+    return registrar
+  }
 
   init(
     api: PigeonApiProtocolWKWebView, registrar: ProxyAPIRegistrar, frame: CGRect,
