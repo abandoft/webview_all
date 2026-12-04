@@ -22,9 +22,9 @@ public:
   WebviewBridge(flutter::BinaryMessenger *messenger,
                 flutter::TextureRegistrar *texture_registrar,
                 GraphicsContext *graphics_context,
-                std::unique_ptr<Webview> webview);
+                std::unique_ptr<Webview> webview,
+                std::function<bool()> messenger_available);
   ~WebviewBridge();
-  void DisableAsyncReplies() { *async_replies_enabled_ = false; }
 
   TextureBridge *texture_bridge() const { return texture_bridge_.get(); }
 
@@ -109,7 +109,7 @@ public:
   void SetFpsLimit(int64_t max_fps);
 
 private:
- std::shared_ptr<bool> async_replies_enabled_ = std::make_shared<bool>(true);
+ std::function<bool()> messenger_available_;
  std::shared_ptr<flutter::TextureVariant> flutter_texture_;
  std::shared_ptr<TextureBridgeGpu> texture_bridge_;
  std::unique_ptr<Webview> webview_;

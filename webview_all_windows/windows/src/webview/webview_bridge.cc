@@ -105,8 +105,10 @@ WindowsRenderingError RenderingError(const std::string &code,
 WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
                              flutter::TextureRegistrar *texture_registrar,
                              GraphicsContext *graphics_context,
-                             std::unique_ptr<Webview> webview)
-    : webview_(std::move(webview)), texture_registrar_(texture_registrar) {
+                             std::unique_ptr<Webview> webview,
+                             std::function<bool()> messenger_available)
+    : messenger_available_(std::move(messenger_available)),
+      webview_(std::move(webview)), texture_registrar_(texture_registrar) {
   texture_bridge_ =
       std::make_shared<TextureBridgeGpu>(graphics_context, webview_->surface());
   if (!texture_bridge_->IsValid()) {
@@ -162,8 +164,8 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
         if (call.method_name() == "clearNavigationHistory") {
           auto reply = std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(std::move(result));
           webview_->CallBrowserProtocol("Page.resetNavigationHistory", "{}",
-              [reply, active = async_replies_enabled_](bool succeeded, const std::string& data) {
-                if (*active) reply->Success(flutter::EncodableValue(succeeded && data.find("\"error\"") == std::string::npos));
+              [reply, can_reply = messenger_available_](bool succeeded, const std::string& data) {
+                if (can_reply()) reply->Success(flutter::EncodableValue(succeeded && data.find("\"error\"") == std::string::npos));
               });
           return;
         }
@@ -186,9 +188,9 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
                   std::move(result));
           webview_->ClearWebsiteData(
               static_cast<uint64_t>(kinds),
-              [reply, active = async_replies_enabled_](bool supported,
-                                                       bool succeeded) {
-                if (!*active) return;
+              [reply, can_reply = messenger_available_](
+                  bool supported, bool succeeded) {
+                if (!can_reply()) return;
                 if (supported && !succeeded)
                   reply->Error("data_clearing_failed",
                                "Clearing selected website data failed.");
@@ -227,8 +229,8 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
         if (call.method_name() == "createArchive") {
           auto reply = std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(std::move(result));
           webview_->CallBrowserProtocol("Page.captureSnapshot", "{\"format\":\"mhtml\"}",
-            [reply, active = async_replies_enabled_](bool success, const std::string& data) {
-              if (!*active) return;
+            [reply, can_reply = messenger_available_](bool success, const std::string& data) {
+              if (!can_reply()) return;
               if (success && !data.empty() && data.size() <= 64 * 1024 * 1024) reply->Success(flutter::EncodableValue(data));
               else reply->Error("archive_failed", "The native MHTML export failed or exceeds the 64 MiB limit.");
             });
@@ -265,8 +267,8 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
           }
           auto reply = std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(std::move(result));
           webview_->CallBrowserProtocol(call.method_name() == "captureLayoutMetrics" ? "Page.getLayoutMetrics" : "Page.captureScreenshot",
-            parameters, [reply, active = async_replies_enabled_](bool success, const std::string& data) {
-              if (!*active) return;
+            parameters, [reply, can_reply = messenger_available_](bool success, const std::string& data) {
+              if (!can_reply()) return;
               if (!success || data.size() > 90 * 1024 * 1024) reply->Error("capture_failed", "Native full-document capture failed or exceeded its output limit.");
               else reply->Success(flutter::EncodableValue(data));
             }); return;
@@ -304,9 +306,9 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
                   std::move(result));
           webview_->CapturePage(
               call.method_name() == "createPdf",
-              [reply, active = async_replies_enabled_](
+              [reply, can_reply = messenger_available_](
                   std::vector<uint8_t> bytes, const std::string &error) {
-                if (!*active) return;
+                if (!can_reply()) return;
                 if (error.empty())
                   reply->Success(flutter::EncodableValue(std::move(bytes)));
                 else
@@ -325,8 +327,8 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
           }
           auto reply = std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(std::move(result));
           webview_->CallBrowserProtocol(call.method_name() == "queryOriginData" ? "Storage.getUsageAndQuota" : "Storage.clearDataForOrigin", *parameters,
-            [reply, active = async_replies_enabled_](bool success, const std::string& data) {
-              if (!*active) return;
+            [reply, can_reply = messenger_available_](bool success, const std::string& data) {
+              if (!can_reply()) return;
               if (success) reply->Success(flutter::EncodableValue(data));
               else reply->Error("website_data_error", "The Runtime could not access the requested origin storage.");
             });
@@ -359,9 +361,9 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
           auto reply =
               std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(
                   std::move(result));
-          auto completion = [reply, navigate, alive = async_replies_enabled_](
+          auto completion = [reply, navigate, can_reply = messenger_available_](
                                 bool success, const std::string &data) {
-            if (!*alive) return;
+            if (!can_reply()) return;
             if (!success)
               reply->Error("browser_operation_failed",
                            "The native history operation failed.");
@@ -407,9 +409,9 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
               std::get<std::string>(text->second),
               std::get<bool>(forward->second),
               std::get<bool>(sensitive->second),
-              [reply, alive = async_replies_enabled_](bool available, int count,
-                                                      int active) {
-                if (!*alive) return;
+              [reply, can_reply = messenger_available_](
+                  bool available, int count, int active) {
+                if (!can_reply()) return;
                 if (!available) {
                   reply->Success();
                   return;
@@ -520,8 +522,15 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
 }
 
 WebviewBridge::~WebviewBridge() {
-  if (method_channel_)
-    method_channel_->SetMethodCallHandler(nullptr);
+  // During engine shutdown Flutter discards the handlers with its dispatcher.
+  if (messenger_available_()) {
+    if (method_channel_) {
+      method_channel_->SetMethodCallHandler(nullptr);
+    }
+    if (event_channel_) {
+      event_channel_->SetStreamHandler(nullptr);
+    }
+  }
   event_sink_.reset();
   event_channel_.reset();
   method_channel_.reset();

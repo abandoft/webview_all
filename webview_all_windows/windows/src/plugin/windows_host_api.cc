@@ -272,7 +272,6 @@ WindowsHostApi::~WindowsHostApi() {
   // inside FlutterDesktopMessengerSetCallback. The dispatcher is torn down
   // with the engine anyway. See flutter/flutter#118611 and the contract
   // documented on flutter::MethodChannel::SetMethodCallHandler.
-  for (auto &entry : instances_) entry.second->DisableAsyncReplies();
   instances_.clear();
   if (registrar_ != nullptr && window_proc_delegate_id_ >= 0) {
     registrar_->UnregisterTopLevelWindowProcDelegate(window_proc_delegate_id_);
@@ -644,7 +643,8 @@ void WindowsHostApi::CreateWebViewWithEnvironment(
         }
         auto bridge = std::make_unique<WebviewBridge>(
             owner->messenger_, owner->textures_,
-            owner->platform_->graphics_context(), std::move(webview));
+            owner->platform_->graphics_context(), std::move(webview),
+            [lifetime_state] { return lifetime_state->owner != nullptr; });
         if (!bridge->IsValid()) {
           if (const auto &rendering_error = bridge->initialization_error()) {
             return result(CreateInitializationError(
