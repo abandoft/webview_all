@@ -60,6 +60,10 @@ JavaScript、DOM storage、file access、媒体手势策略、缩放、视口、
 
 支持 `scrollTo` 和 `scrollBy`；滚动位置读取与回调以实际页面位置为准，包括页面边缘限制后的结果。
 
+滚动条可在首次加载前设置。在已打开的页面上更改滚动条，设置会在下次加载文档或主动刷新后生效。
+
+`setOverScrollMode` 可开启（`always`）或关闭（`never`）网页边缘的回弹效果。选择 `ifContentScrolls` 时，插件会关闭回弹并打印提示。
+
 页面请求的新窗口沿用当前 WebView 打开。`supportMultipleWindows` 保留兼容，不创建独立窗口或标签页。`displayZoomControls` 和 `builtInZoomControls` 不保证提供原生缩放控件。通过 `supportZoom` 控制页面缩放，也包括 API 22+ 上按住 `Ctrl` 配合加减键或鼠标滚轮的缩放操作。
 
 ## 文档开始脚本

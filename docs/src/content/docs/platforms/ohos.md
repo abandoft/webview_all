@@ -69,6 +69,10 @@ Changing the user agent or adding/removing JavaScript channels does not force a 
 
 `scrollTo` and `scrollBy` are supported. Position reads and scroll callbacks reflect the page's actual scroll offset, including clamping at the page edges.
 
+Set scrollbar visibility before loading a page to apply it on the first render. Changes to an open page take effect when a new document loads or the app reloads the current page.
+
+`setOverScrollMode` enables (`always`) or disables (`never`) the bounce effect at page edges. Selecting `ifContentScrolls` disables the effect and logs a warning.
+
 The plugin keeps page-requested windows in the current WebView. `supportMultipleWindows` is retained for compatibility and does not create separate windows or tabs. `displayZoomControls` and `builtInZoomControls` do not guarantee native zoom controls. Use `supportZoom` to control page zoom, including `Ctrl` + `+`/`-` and `Ctrl` with the mouse wheel on API 22+.
 
 ## Document-Start Scripts
