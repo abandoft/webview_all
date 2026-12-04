@@ -10,8 +10,6 @@
 #include <optional>
 #include <string>
 
-#include "rendering/texture_bridge_gpu.h"
-
 namespace webview_all_windows {
 namespace {
 constexpr auto kEventType = "type";
@@ -110,18 +108,16 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
                              std::unique_ptr<Webview> webview)
     : webview_(std::move(webview)), texture_registrar_(texture_registrar) {
   texture_bridge_ =
-      std::make_unique<TextureBridgeGpu>(graphics_context, webview_->surface());
+      std::make_shared<TextureBridgeGpu>(graphics_context, webview_->surface());
   if (!texture_bridge_->IsValid()) {
     initialization_error_ = texture_bridge_->initialization_error();
     return;
   }
 
   flutter_texture_ =
-      std::make_unique<flutter::TextureVariant>(flutter::GpuSurfaceTexture(
+      std::make_shared<flutter::TextureVariant>(flutter::GpuSurfaceTexture(
           kFlutterDesktopGpuSurfaceTypeDxgiSharedHandle,
-          [bridge = static_cast<TextureBridgeGpu *>(texture_bridge_.get())](
-              size_t width,
-              size_t height) -> const FlutterDesktopGpuSurfaceDescriptor * {
+          [bridge = texture_bridge_](size_t width, size_t height) {
             return bridge->GetSurfaceDescriptor(width, height);
           }));
 
@@ -134,8 +130,9 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
     texture_bridge_.reset();
     return;
   }
-  texture_bridge_->SetOnFrameAvailable(
-      [this]() { texture_registrar_->MarkTextureFrameAvailable(texture_id_); });
+  texture_bridge_->SetOnFrameAvailable([texture_registrar, id = texture_id_]() {
+    texture_registrar->MarkTextureFrameAvailable(id);
+  });
 
   const std::string channel_name =
       std::string(kChannelPrefix) + "/" + std::to_string(texture_id_);
@@ -532,11 +529,10 @@ WebviewBridge::~WebviewBridge() {
     texture_bridge_->Stop();
   }
   if (texture_id_ >= 0) {
-    texture_registrar_->UnregisterTexture(texture_id_);
-    texture_id_ = -1;
+    // The raster thread may still use the texture and its surface callback.
+    texture_registrar_->UnregisterTexture(
+        texture_id_, [texture = std::move(flutter_texture_)] {});
   }
-  flutter_texture_.reset();
-  texture_bridge_.reset();
   webview_.reset();
 }
 

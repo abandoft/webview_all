@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "rendering/graphics_context.h"
-#include "rendering/texture_bridge.h"
+#include "rendering/texture_bridge_gpu.h"
 #include "webview/webview.h"
 
 namespace webview_all_windows {
@@ -110,8 +110,8 @@ public:
 
 private:
  std::shared_ptr<bool> async_replies_enabled_ = std::make_shared<bool>(true);
- std::unique_ptr<flutter::TextureVariant> flutter_texture_;
- std::unique_ptr<TextureBridge> texture_bridge_;
+ std::shared_ptr<flutter::TextureVariant> flutter_texture_;
+ std::shared_ptr<TextureBridgeGpu> texture_bridge_;
  std::unique_ptr<Webview> webview_;
  std::unique_ptr<flutter::EventSink<flutter::EncodableValue>> event_sink_;
  std::unique_ptr<flutter::EventChannel<flutter::EncodableValue>> event_channel_;
