@@ -191,6 +191,9 @@ class ResourceFileStream final : public IStream {
 }  // namespace
 
 struct ResourceBridgeWindows::State {
+  explicit State(const std::function<bool()>& can_send)
+      : messenger_available(can_send) {}
+
   struct Pending {
     wil::com_ptr<ICoreWebView2WebResourceRequestedEventArgs> args;
     wil::com_ptr<ICoreWebView2Deferral> deferral;
@@ -203,6 +206,7 @@ struct ResourceBridgeWindows::State {
       if (deferral) deferral->Complete();
     }
   };
+  const std::function<bool()> messenger_available;
   std::unique_ptr<flutter::MethodChannel<EncodableValue>> channel;
   wil::com_ptr<ICoreWebView2Environment> environment;
   std::string channel_name, host, kind = "resource";
@@ -351,7 +355,10 @@ struct ResourceBridgeWindows::State {
   }
   ~State() {
     Cancel();
-    if (channel && notify_closed) channel->InvokeMethod("closed", nullptr);
+    // A view can close while Dart is running or during engine shutdown.
+    if (channel && notify_closed && messenger_available()) {
+      channel->InvokeMethod("closed", nullptr);
+    }
   }
   static void Begin(const std::shared_ptr<State>& state,
                     ICoreWebView2WebResourceRequestedEventArgs* args,
@@ -365,9 +372,11 @@ struct ResourceBridgeWindows::State {
     const std::weak_ptr<State> weak = state;
     pending->timer = StartTimeout(state->request_timeout_millis, [weak, id] {
       if (auto current = weak.lock()) {
-        current->channel->InvokeMethod(
-            "cancel", std::make_unique<EncodableValue>(EncodableMap{
-                          {EncodableValue("id"), EncodableValue(id)}}));
+        if (current->messenger_available()) {
+          current->channel->InvokeMethod(
+              "cancel", std::make_unique<EncodableValue>(EncodableMap{
+                            {EncodableValue("id"), EncodableValue(id)}}));
+        }
         current->Respond(id, nullptr);
       }
     });
@@ -425,6 +434,10 @@ struct ResourceBridgeWindows::State {
       arguments[EncodableValue("body")] = EncodableValue(std::move(body));
     // ResourceContext cannot distinguish main-frame and iframe documents;
     // isForMainFrame intentionally remains null.
+    if (!state->messenger_available()) {
+      state->Respond(id, nullptr);
+      return;
+    }
     state->channel->InvokeMethod(
         "open", std::make_unique<EncodableValue>(arguments),
         std::make_unique<flutter::MethodResultFunctions<EncodableValue>>(
@@ -579,18 +592,18 @@ HRESULT ResourceBridgeWindows::UpdateFilters() {
   filters_ = std::move(next);
   return S_OK;
 }
-HRESULT ResourceBridgeWindows::Configure(flutter::BinaryMessenger* messenger,
-                                         const std::string& channel,
-                                         const std::string& host,
-                                         bool enabled,
-                                         UINT request_timeout_millis) {
+HRESULT ResourceBridgeWindows::Configure(
+    flutter::BinaryMessenger* messenger,
+    const std::function<bool()>& messenger_available,
+    const std::string& channel, const std::string& host, bool enabled,
+    UINT request_timeout_millis) {
   auto hr = EnsureHandler();
   if (FAILED(hr)) return hr;
   if (host.empty() ||
       host.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-.") !=
           std::string::npos)
     return E_INVALIDARG;
-  auto next = std::make_shared<State>();
+  auto next = std::make_shared<State>(messenger_available);
   next->channel_name = channel;
   next->host = host;
   next->enabled = enabled;
@@ -618,7 +631,9 @@ HRESULT ResourceBridgeWindows::Configure(flutter::BinaryMessenger* messenger,
   return S_OK;
 }
 HRESULT ResourceBridgeWindows::ConfigureNetwork(
-    flutter::BinaryMessenger* messenger, const flutter::EncodableMap& args) {
+    flutter::BinaryMessenger* messenger,
+    const std::function<bool()>& messenger_available,
+    const flutter::EncodableMap& args) {
   auto hr = EnsureHandler();
   if (FAILED(hr)) return hr;
   auto* kind_value = Get(args, "kind");
@@ -640,7 +655,7 @@ HRESULT ResourceBridgeWindows::ConfigureNetwork(
                         : nullptr;
   if (!selectors || selectors->empty() || selectors->size() > 256)
     return E_INVALIDARG;
-  auto next = std::make_shared<State>();
+  auto next = std::make_shared<State>(messenger_available);
   next->kind = *kind;
   for (const auto& selector : *selectors) {
     auto* value = std::get_if<std::string>(&selector);

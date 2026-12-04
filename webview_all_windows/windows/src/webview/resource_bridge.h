@@ -3,6 +3,7 @@
 #include <WebView2.h>
 #include <flutter/binary_messenger.h>
 #include <flutter/encodable_value.h>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -13,9 +14,11 @@ public:
   explicit ResourceBridgeWindows(ICoreWebView2 *view);
   ~ResourceBridgeWindows();
   HRESULT Configure(flutter::BinaryMessenger *messenger,
+                    const std::function<bool()>& messenger_available,
                     const std::string &channel, const std::string &host,
                     bool enabled, UINT request_timeout_millis);
   HRESULT ConfigureNetwork(flutter::BinaryMessenger* messenger,
+                           const std::function<bool()>& messenger_available,
                            const flutter::EncodableMap& configuration);
   HRESULT ConfigureRules(const flutter::EncodableList& rules);
   // NewWindow replaces the target's web contents. Keep the configured Dart

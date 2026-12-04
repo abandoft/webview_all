@@ -151,8 +151,10 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
           const auto* args = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
           if (!args) { result->Error("invalid_argument", "Native network configuration is required."); return; }
           HRESULT hr = E_INVALIDARG;
-          if (call.method_name() == "configureNetworkBridge") hr = webview_->ConfigureNetworkBridge(messenger, *args);
-          else {
+          if (call.method_name() == "configureNetworkBridge") {
+            hr = webview_->ConfigureNetworkBridge(
+                messenger, messenger_available_, *args);
+          } else {
             auto it = args->find(flutter::EncodableValue("rules"));
             const auto* rules = it == args->end() ? nullptr : std::get_if<flutter::EncodableList>(&it->second);
             if (rules) hr = webview_->ConfigureContentRules(*rules);
@@ -466,7 +468,8 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger *messenger,
             return;
           }
           const HRESULT hr = webview_->ConfigureResources(
-              messenger, std::get<std::string>(name->second),
+              messenger, messenger_available_,
+              std::get<std::string>(name->second),
               std::get<std::string>(host->second),
               std::get<bool>(enabled->second), static_cast<UINT>(timeout_millis));
           if (FAILED(hr))

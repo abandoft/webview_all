@@ -287,8 +287,10 @@ public:
   bool SetNativeContextMenus(bool enabled);
   bool SetAudioMuted(bool muted);
   bool SupportsAudioMuting();
-  HRESULT ConfigureNetworkBridge(flutter::BinaryMessenger* messenger,
-                                const flutter::EncodableMap& configuration);
+  HRESULT ConfigureNetworkBridge(
+      flutter::BinaryMessenger* messenger,
+      const std::function<bool()>& messenger_available,
+      const flutter::EncodableMap& configuration);
   HRESULT ConfigureContentRules(const flutter::EncodableList& rules);
   bool SupportsPdf();
   bool SupportsNewWindows();
@@ -353,6 +355,7 @@ public:
   HRESULT SetDownloadsEnabled(bool enabled);
   HRESULT SetDownloadDelegateEnabled(bool enabled);
   HRESULT ConfigureResources(flutter::BinaryMessenger *messenger,
+                             const std::function<bool()>& messenger_available,
                              const std::string &channel, const std::string &host,
                              bool enabled, UINT request_timeout_millis);
   bool OpenDevTools();

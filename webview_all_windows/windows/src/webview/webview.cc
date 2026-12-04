@@ -2549,20 +2549,24 @@ HRESULT Webview::SetDownloadDelegateEnabled(bool enabled) {
   return S_OK;
 }
 
-HRESULT Webview::ConfigureResources(flutter::BinaryMessenger *messenger,
-                                    const std::string &channel,
-                                    const std::string &host, bool enabled,
-                                    UINT request_timeout_millis) {
+HRESULT Webview::ConfigureResources(
+    flutter::BinaryMessenger* messenger,
+    const std::function<bool()>& messenger_available,
+    const std::string& channel, const std::string& host, bool enabled,
+    UINT request_timeout_millis) {
   if (!resource_bridge_)
     resource_bridge_ = std::make_unique<ResourceBridgeWindows>(webview_.get());
-  return resource_bridge_->Configure(messenger, channel, host, enabled,
-                                     request_timeout_millis);
+  return resource_bridge_->Configure(messenger, messenger_available, channel,
+                                     host, enabled, request_timeout_millis);
 }
-HRESULT Webview::ConfigureNetworkBridge(flutter::BinaryMessenger* messenger,
+HRESULT Webview::ConfigureNetworkBridge(
+    flutter::BinaryMessenger* messenger,
+    const std::function<bool()>& messenger_available,
     const flutter::EncodableMap& configuration) {
   if (!IsValid()) return E_ABORT;
   if (!resource_bridge_) resource_bridge_ = std::make_unique<ResourceBridgeWindows>(webview_.get());
-  return resource_bridge_->ConfigureNetwork(messenger, configuration);
+  return resource_bridge_->ConfigureNetwork(messenger, messenger_available,
+                                            configuration);
 }
 HRESULT Webview::ConfigureContentRules(const flutter::EncodableList& rules) {
   if (!IsValid()) return E_ABORT;
