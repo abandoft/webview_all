@@ -37,8 +37,6 @@ void _invalidateOhosNavigationPolicy(LoadRequestCallback request) {
 
 final Expando<Set<PageEventCallback>> _ohosControllerPageStartedCallbacks =
     Expando<Set<PageEventCallback>>();
-final Expando<Set<PageEventCallback>> _ohosControllerPageFinishedCallbacks =
-    Expando<Set<PageEventCallback>>();
 
 String _createOhosOpaqueIdentifier(String prefix) {
   final Random random = Random.secure();
@@ -1198,9 +1196,6 @@ class OhosWebViewController extends PlatformWebViewController
   void Function(ScrollPositionChange scrollPositionChange)?
   _onScrollPositionChangedCallback;
 
-  bool _verticalScrollBarEnabled = true;
-  bool _horizontalScrollBarEnabled = true;
-  WebViewOverScrollMode _overScrollMode = WebViewOverScrollMode.always;
   int _nextAsyncJavaScriptInvocationIdentifier = 0;
   final Map<String, WebViewUserScript> _documentStartScripts = {};
   Future<void> _userScriptUpdates = Future<void>.value();
@@ -1230,23 +1225,6 @@ class OhosWebViewController extends PlatformWebViewController
           }
         };
       });
-  late final PageEventCallback _controllerPageFinishedCallback =
-      withWeakReferenceTo(this, (
-        WeakReference<OhosWebViewController> weakReference,
-      ) {
-        return (_) {
-          final OhosWebViewController? controller = weakReference.target;
-          if (controller != null) {
-            _runOhosAsyncCallbackSafely(
-              'viewport style update',
-              controller._applyViewportStyle,
-            );
-          }
-        };
-      });
-
-  static const String _viewportStyleElementId =
-      '__webview_all_ohos_viewport_style';
 
   /// Whether to enable the platform's webview content debugging tools.
   ///
@@ -1394,21 +1372,15 @@ class OhosWebViewController extends PlatformWebViewController
       _ohosControllerPageStartedCallbacks[previousDelegate]?.remove(
         _controllerPageStartedCallback,
       );
-      _ohosControllerPageFinishedCallbacks[previousDelegate]?.remove(
-        _controllerPageFinishedCallback,
-      );
     }
     _currentNavigationDelegate = handler;
     (_ohosControllerPageStartedCallbacks[handler] ??= <PageEventCallback>{})
         .add(_controllerPageStartedCallback);
-    (_ohosControllerPageFinishedCallbacks[handler] ??= <PageEventCallback>{})
-        .add(_controllerPageFinishedCallback);
     await Future.wait(<Future<void>>[
       handler.setOnLoadRequest(_navigationLoadRequest),
       _webView.setWebViewClient(handler.ohosWebViewClient),
       _webView.setDownloadListener(handler.ohosDownloadListener),
     ]);
-    await _applyViewportStyle();
   }
 
   @override
@@ -1779,23 +1751,13 @@ ${params.functionBody}
   Future<void> scrollBy(int x, int y) => _webView.scrollBy(x, y);
 
   @override
-  Future<void> setVerticalScrollBarEnabled(bool enabled) async {
-    if (_verticalScrollBarEnabled == enabled) {
-      return;
-    }
-
-    _verticalScrollBarEnabled = enabled;
-    await _applyViewportStyle();
+  Future<void> setVerticalScrollBarEnabled(bool enabled) {
+    return _webView.settings.setVerticalScrollBarEnabled(enabled);
   }
 
   @override
-  Future<void> setHorizontalScrollBarEnabled(bool enabled) async {
-    if (_horizontalScrollBarEnabled == enabled) {
-      return;
-    }
-
-    _horizontalScrollBarEnabled = enabled;
-    await _applyViewportStyle();
+  Future<void> setHorizontalScrollBarEnabled(bool enabled) {
+    return _webView.settings.setHorizontalScrollBarEnabled(enabled);
   }
 
   @override
@@ -1994,61 +1956,16 @@ ${params.functionBody}
   Future<String?> getUserAgent() => _webView.settings.getUserAgentString();
 
   @override
-  Future<void> setOverScrollMode(WebViewOverScrollMode mode) async {
-    if (_overScrollMode == mode) {
-      return;
-    }
-
-    _overScrollMode = mode;
-    await _applyViewportStyle();
-  }
-
-  Future<void> _applyViewportStyle() async {
-    final StringBuffer css = StringBuffer();
-    if (!_verticalScrollBarEnabled) {
-      css.writeln('*::-webkit-scrollbar:vertical { width: 0 !important; }');
-    }
-    if (!_horizontalScrollBarEnabled) {
-      css.writeln('*::-webkit-scrollbar:horizontal { height: 0 !important; }');
-    }
-
-    final String? overScrollBehavior = switch (_overScrollMode) {
-      WebViewOverScrollMode.always => null,
-      WebViewOverScrollMode.ifContentScrolls => 'contain',
-      WebViewOverScrollMode.never => 'none',
-    };
-    if (overScrollBehavior != null) {
-      css.writeln(
-        'html, body { overscroll-behavior: $overScrollBehavior !important; }',
+  Future<void> setOverScrollMode(WebViewOverScrollMode mode) {
+    if (mode == WebViewOverScrollMode.ifContentScrolls) {
+      debugPrint(
+        'webview_all_ohos: ArkWeb does not support ifContentScrolls. '
+        'Overscroll is disabled for this WebView.',
       );
     }
-
-    final String script =
-        '''
-      (function() {
-        var styleId = ${jsonEncode(_viewportStyleElementId)};
-        var css = ${jsonEncode(css.toString())};
-        var style = document.getElementById(styleId);
-        if (!css) {
-          if (style && style.parentNode) {
-            style.parentNode.removeChild(style);
-          }
-          return;
-        }
-        if (!style) {
-          style = document.createElement('style');
-          style.id = styleId;
-          (document.head || document.documentElement).appendChild(style);
-        }
-        style.textContent = css;
-      })();
-    ''';
-
-    try {
-      await _webView.evaluateJavascript(script);
-    } catch (_) {
-      // The document can be unavailable before the first page load.
-    }
+    return _webView.settings.setOverScrollEnabled(
+      mode == WebViewOverScrollMode.always,
+    );
   }
 
   @override
@@ -2661,20 +2578,7 @@ class OhosNavigationDelegate extends PlatformNavigationDelegate {
         .ohosWebViewProxy
         .createOhosWebViewClient(
           onPageFinished: (ohos_webview.WebView webView, String url) {
-            final OhosNavigationDelegate? target = weakThis.target;
-            final PageEventCallback? callback = target?._onPageFinished;
-            if (callback != null) {
-              callback(url);
-            }
-            if (target != null) {
-              for (final PageEventCallback controllerCallback
-                  in List<PageEventCallback>.of(
-                    _ohosControllerPageFinishedCallbacks[target] ??
-                        const <PageEventCallback>{},
-                  )) {
-                controllerCallback(url);
-              }
-            }
+            weakThis.target?._onPageFinished?.call(url);
           },
           onPageStarted: (ohos_webview.WebView webView, String url) {
             final loadRequest = weakThis.target?._onLoadRequest;

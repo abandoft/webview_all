@@ -615,6 +615,36 @@ class WebSettingsHostApiImpl extends WebSettingsHostApi {
     );
   }
 
+  Future<void> setVerticalScrollBarEnabledFromInstance(
+    WebSettings instance,
+    bool enabled,
+  ) {
+    return setVerticalScrollBarEnabled(
+      instanceManager.getIdentifier(instance)!,
+      enabled,
+    );
+  }
+
+  Future<void> setHorizontalScrollBarEnabledFromInstance(
+    WebSettings instance,
+    bool enabled,
+  ) {
+    return setHorizontalScrollBarEnabled(
+      instanceManager.getIdentifier(instance)!,
+      enabled,
+    );
+  }
+
+  Future<void> setOverScrollEnabledFromInstance(
+    WebSettings instance,
+    bool enabled,
+  ) {
+    return setOverScrollEnabled(
+      instanceManager.getIdentifier(instance)!,
+      enabled,
+    );
+  }
+
   /// Helper method to convert instances ids to objects.
   Future<void> setSupportZoomFromInstance(WebSettings instance, bool support) {
     return setSupportZoom(instanceManager.getIdentifier(instance)!, support);

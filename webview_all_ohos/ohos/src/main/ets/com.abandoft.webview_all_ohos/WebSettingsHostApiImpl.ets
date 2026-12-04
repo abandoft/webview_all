@@ -20,6 +20,9 @@ export interface WebSettings {
   setUserAgentString(userAgentString: string | null): Promise<void>;
   setMediaPlaybackRequiresUserGesture(require: boolean): void;
   getMediaPlaybackRequiresUserGesture(): boolean;
+  setVerticalScrollBarEnabled(enabled: boolean): void;
+  setHorizontalScrollBarEnabled(enabled: boolean): void;
+  setOverScrollEnabled(enabled: boolean): void;
   setSupportZoom(support: boolean): void;
   getSupportZoom(): boolean;
   setLoadWithOverviewMode(overview: boolean): void;
@@ -90,6 +93,18 @@ export class WebSettingsHostApiImpl {
 
   setMediaPlaybackRequiresUserGesture(instanceId: number, require: boolean): void {
     this.settings(instanceId).setMediaPlaybackRequiresUserGesture(require);
+  }
+
+  setVerticalScrollBarEnabled(instanceId: number, enabled: boolean): void {
+    this.settings(instanceId).setVerticalScrollBarEnabled(enabled);
+  }
+
+  setHorizontalScrollBarEnabled(instanceId: number, enabled: boolean): void {
+    this.settings(instanceId).setHorizontalScrollBarEnabled(enabled);
+  }
+
+  setOverScrollEnabled(instanceId: number, enabled: boolean): void {
+    this.settings(instanceId).setOverScrollEnabled(enabled);
   }
 
   setSupportZoom(instanceId: number, support: boolean): void {

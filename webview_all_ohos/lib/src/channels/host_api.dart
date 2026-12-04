@@ -461,6 +461,15 @@ class WebSettingsHostApi {
     bool require,
   ) => _setting('setMediaPlaybackRequiresUserGesture', instanceId, require);
 
+  Future<void> setVerticalScrollBarEnabled(int instanceId, bool enabled) =>
+      _setting('setVerticalScrollBarEnabled', instanceId, enabled);
+
+  Future<void> setHorizontalScrollBarEnabled(int instanceId, bool enabled) =>
+      _setting('setHorizontalScrollBarEnabled', instanceId, enabled);
+
+  Future<void> setOverScrollEnabled(int instanceId, bool enabled) =>
+      _setting('setOverScrollEnabled', instanceId, enabled);
+
   Future<void> setSupportZoom(int instanceId, bool support) =>
       _setting('setSupportZoom', instanceId, support);
 

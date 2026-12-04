@@ -8,6 +8,9 @@ export class WebViewSettingsSnapshot {
   supportMultipleWindows: boolean = false;
   javaScriptEnabled: boolean = false;
   mediaPlaybackRequiresUserGesture: boolean = false;
+  verticalScrollBarEnabled: boolean = true;
+  horizontalScrollBarEnabled: boolean = true;
+  overScrollMode: OverScrollMode = OverScrollMode.NEVER;
   supportZoom: boolean = true;
   loadWithOverviewMode: boolean = false;
   useWideViewPort: boolean = false;

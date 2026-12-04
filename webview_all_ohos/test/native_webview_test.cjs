@@ -53,6 +53,7 @@ function loadSource(name) {
   vm.runInNewContext(output, {
     module, exports: module.exports, Promise, Error, ArrayBuffer, Uint8Array, setTimeout, clearTimeout,
     MixedMode: { None: 0, All: 1, Compatible: 2 },
+    OverScrollMode: { NEVER: 0, ALWAYS: 1 },
     RenderExitReason: { ProcessAbnormalTermination: 0, ProcessWasKilled: 1, ProcessCrashed: 2, ProcessOom: 3 },
     require(specifier) {
       if (overrides[specifier]) return overrides[specifier];

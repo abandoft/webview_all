@@ -664,6 +664,21 @@ class WebSettings extends OhosObject {
     return api.setMediaPlaybackRequiresUserGestureFromInstance(this, require);
   }
 
+  /// Controls whether ArkWeb draws the vertical scrollbar.
+  Future<void> setVerticalScrollBarEnabled(bool enabled) {
+    return api.setVerticalScrollBarEnabledFromInstance(this, enabled);
+  }
+
+  /// Controls whether ArkWeb draws the horizontal scrollbar.
+  Future<void> setHorizontalScrollBarEnabled(bool enabled) {
+    return api.setHorizontalScrollBarEnabledFromInstance(this, enabled);
+  }
+
+  /// Controls the native overscroll effect.
+  Future<void> setOverScrollEnabled(bool enabled) {
+    return api.setOverScrollEnabledFromInstance(this, enabled);
+  }
+
   /// Sets whether the WebView should support zooming using its on-screen zoom controls and gestures.
   ///
   /// The particular zoom mechanisms that should be used can be set with

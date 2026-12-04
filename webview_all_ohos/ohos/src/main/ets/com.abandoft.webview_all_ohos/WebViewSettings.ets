@@ -18,6 +18,9 @@ export class WebViewSettings implements WebSettings {
   private backgroundColor: string = '';
   private javaScriptEnabled: boolean = false;
   private mediaRequiresUserGesture: boolean = false;
+  private verticalScrollBarEnabled: boolean = true;
+  private horizontalScrollBarEnabled: boolean = true;
+  private overScrollMode: OverScrollMode = OverScrollMode.NEVER;
   private zoomEnabled: boolean = true;
   private overviewModeEnabled: boolean = false;
   private wideViewportEnabled: boolean = false;
@@ -45,6 +48,9 @@ export class WebViewSettings implements WebSettings {
     snapshot.supportMultipleWindows = this.multipleWindowsEnabled;
     snapshot.javaScriptEnabled = this.javaScriptEnabled;
     snapshot.mediaPlaybackRequiresUserGesture = this.mediaRequiresUserGesture;
+    snapshot.verticalScrollBarEnabled = this.verticalScrollBarEnabled;
+    snapshot.horizontalScrollBarEnabled = this.horizontalScrollBarEnabled;
+    snapshot.overScrollMode = this.overScrollMode;
     snapshot.supportZoom = this.zoomEnabled;
     snapshot.loadWithOverviewMode = this.overviewModeEnabled;
     snapshot.useWideViewPort = this.wideViewportEnabled;
@@ -160,6 +166,21 @@ export class WebViewSettings implements WebSettings {
 
   getMediaPlaybackRequiresUserGesture(): boolean {
     return this.mediaRequiresUserGesture;
+  }
+
+  setVerticalScrollBarEnabled(enabled: boolean): void {
+    this.verticalScrollBarEnabled = enabled;
+    this.notifySettingsChanged();
+  }
+
+  setHorizontalScrollBarEnabled(enabled: boolean): void {
+    this.horizontalScrollBarEnabled = enabled;
+    this.notifySettingsChanged();
+  }
+
+  setOverScrollEnabled(enabled: boolean): void {
+    this.overScrollMode = enabled ? OverScrollMode.ALWAYS : OverScrollMode.NEVER;
+    this.notifySettingsChanged();
   }
 
   setSupportZoom(support: boolean): void {

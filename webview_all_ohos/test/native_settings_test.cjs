@@ -9,6 +9,7 @@ const ts = require(process.argv[2] || 'typescript');
 const sourceRoot = path.join(__dirname,
   '../ohos/src/main/ets/com.abandoft.webview_all_ohos');
 const mixedMode = { None: 0, All: 1, Compatible: 2 };
+const overScrollMode = { NEVER: 0, ALWAYS: 1 };
 const cookieCalls = [];
 const storageCalls = [];
 let hasCookies = false;
@@ -49,6 +50,7 @@ function loadSource(name) {
     module,
     exports: module.exports,
     MixedMode: mixedMode,
+    OverScrollMode: overScrollMode,
     require: (specifier) => {
       if (specifier === '@ohos.web.webview') return { default: nativeWeb };
       assert.ok(specifier.startsWith('./'), 'Unexpected import: ' + specifier);
@@ -86,6 +88,9 @@ async function main() {
   const settings = new WebViewSettings(webView);
   const host = new WebSettingsHostApiImpl({ getInstance: () => settings }, new WebSettingsCreator());
   const initial = settings.getSnapshot();
+  assert.equal(initial.verticalScrollBarEnabled, true);
+  assert.equal(initial.horizontalScrollBarEnabled, true);
+  assert.equal(initial.overScrollMode, overScrollMode.NEVER);
   assert.equal(initial.textZoom, 100);
   await settings.waitUntilApplied();
   const snapshots = [];
@@ -97,6 +102,10 @@ async function main() {
     ['setBackgroundColor', 0x12345678, 'backgroundColor', '#12345678'],
     ['setJavaScriptEnabled', true, 'javaScriptEnabled', true],
     ['setMediaPlaybackRequiresUserGesture', true, 'mediaPlaybackRequiresUserGesture', true],
+    ['setVerticalScrollBarEnabled', false, 'verticalScrollBarEnabled', false],
+    ['setHorizontalScrollBarEnabled', false, 'horizontalScrollBarEnabled', false],
+    ['setOverScrollEnabled', true, 'overScrollMode', overScrollMode.ALWAYS],
+    ['setOverScrollEnabled', false, 'overScrollMode', overScrollMode.NEVER],
     ['setSupportZoom', false, 'supportZoom', false],
     ['setLoadWithOverviewMode', true, 'loadWithOverviewMode', true],
     ['setUseWideViewPort', true, 'useWideViewPort', true],

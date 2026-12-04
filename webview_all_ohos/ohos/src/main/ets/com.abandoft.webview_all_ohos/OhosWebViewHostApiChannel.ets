@@ -465,6 +465,18 @@ export class OhosWebViewHostApiChannel implements MethodCallHandler {
         this.webSettingsApi.setMediaPlaybackRequiresUserGesture(instanceId, value as boolean);
         result.success(null);
         return;
+      case 'WebSettings.setVerticalScrollBarEnabled':
+        this.webSettingsApi.setVerticalScrollBarEnabled(instanceId, value as boolean);
+        result.success(null);
+        return;
+      case 'WebSettings.setHorizontalScrollBarEnabled':
+        this.webSettingsApi.setHorizontalScrollBarEnabled(instanceId, value as boolean);
+        result.success(null);
+        return;
+      case 'WebSettings.setOverScrollEnabled':
+        this.webSettingsApi.setOverScrollEnabled(instanceId, value as boolean);
+        result.success(null);
+        return;
       case 'WebSettings.setSupportZoom':
         this.webSettingsApi.setSupportZoom(instanceId, value as boolean);
         result.success(null);
