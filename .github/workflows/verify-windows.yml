@@ -150,3 +150,12 @@ jobs:
         timeout-minutes: 15
         working-directory: examples/platform
         run: flutter test integration_test/webview_network_test.dart -d windows
+
+      - name: Close the release app with a live WebView
+        if: matrix.flutter == '3.44.x'
+        timeout-minutes: 15
+        working-directory: examples/platform
+        run: |
+          flutter build windows --release --no-pub --target test_driver/windows_shutdown_app.dart
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ../../tool/test_windows_shutdown.ps1 build/windows/x64/runner/Release/platform_example.exe
