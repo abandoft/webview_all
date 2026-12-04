@@ -46,6 +46,66 @@ void main() {
   OhosWebViewController createController() =>
       OhosWebViewController(OhosWebViewControllerCreationParams());
 
+  test('the first navigation can start before a document exists', () async {
+    final controller = createController();
+    addTearDown(controller.closeWebViewSession);
+    final delegate = OhosNavigationDelegate(
+      const PlatformNavigationDelegateCreationParams(),
+    );
+
+    await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+    await controller.setPlatformNavigationDelegate(delegate);
+    await controller.loadRequest(
+      LoadRequestParams(uri: Uri.https('example.com', '/changelog')),
+    );
+
+    final methods = calls.map((call) => call.method);
+    expect(
+      methods,
+      containsAllInOrder(['WebView.setWebViewClient', 'WebView.loadUrl']),
+    );
+    expect(methods, isNot(contains('WebView.evaluateJavascript')));
+  });
+
+  test(
+    'scroll settings use native state before the first load without a delegate',
+    () async {
+      final controller = createController();
+      addTearDown(controller.closeWebViewSession);
+      await controller.setVerticalScrollBarEnabled(false);
+      await controller.setHorizontalScrollBarEnabled(false);
+      await controller.setOverScrollMode(WebViewOverScrollMode.always);
+      await controller.loadHtmlString('<p>First page</p>');
+      await controller.setHorizontalScrollBarEnabled(true);
+      await controller.setOverScrollMode(WebViewOverScrollMode.never);
+      await controller.setOverScrollMode(
+        WebViewOverScrollMode.ifContentScrolls,
+      );
+
+      final relevantCalls = calls.where(
+        (call) =>
+            call.method.contains('Scroll') ||
+            call.method == 'WebView.loadDataWithBaseUrl' ||
+            call.method == 'WebView.evaluateJavascript' ||
+            call.method == 'WebView.reload',
+      );
+      expect(
+        relevantCalls.map(
+          (call) => (call.method, (call.arguments as Map)['value']),
+        ),
+        [
+          ('WebSettings.setVerticalScrollBarEnabled', false),
+          ('WebSettings.setHorizontalScrollBarEnabled', false),
+          ('WebSettings.setOverScrollEnabled', true),
+          ('WebView.loadDataWithBaseUrl', null),
+          ('WebSettings.setHorizontalScrollBarEnabled', true),
+          ('WebSettings.setOverScrollEnabled', false),
+          ('WebSettings.setOverScrollEnabled', false),
+        ],
+      );
+    },
+  );
+
   test('stop discards a late navigation policy decision', () async {
     final controller = createController();
     addTearDown(controller.closeWebViewSession);
