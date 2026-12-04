@@ -77,8 +77,11 @@ export class WebSettingsHostApiImpl {
     this.settings(instanceId).setBackgroundColor(color);
   }
 
-  setJavaScriptEnabled(instanceId: number, flag: boolean): void {
-    this.settings(instanceId).setJavaScriptEnabled(flag);
+  setJavaScriptEnabled(instanceId: number, flag: boolean): Promise<void> {
+    const settings = this.settings(instanceId);
+    settings.setJavaScriptEnabled(flag);
+    // A script sent immediately after the reply must see the new setting.
+    return settings.waitUntilApplied();
   }
 
   setUserAgentString(instanceId: number, userAgentString: string | null): Promise<void> {

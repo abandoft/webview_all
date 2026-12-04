@@ -84,6 +84,7 @@ async function main() {
     getUrl: () => assert.fail('Setting UA must not read a cached navigation URL'),
   };
   const settings = new WebViewSettings(webView);
+  const host = new WebSettingsHostApiImpl({ getInstance: () => settings }, new WebSettingsCreator());
   const initial = settings.getSnapshot();
   assert.equal(initial.textZoom, 100);
   await settings.waitUntilApplied();
@@ -121,14 +122,19 @@ async function main() {
   assert.equal(snapshots.length, changes.length, 'Removed listeners must not receive changes');
   assert.throws(() => settings.setMixedContentMode('invalid'));
 
+  // Setting JavaScript access before mounting must not wait for a document.
+  await host.setJavaScriptEnabled(1, false);
   settings.onSettingsChanged(() => {});
+  const setJavaScript = host.setJavaScriptEnabled(1, true);
   const firstRevision = settings.getSnapshot().revision;
   let firstApplied = false;
-  const firstWait = settings.waitUntilApplied().then(() => { firstApplied = true; });
+  const firstWait = setJavaScript.then(() => { firstApplied = true; });
   settings.setAllowFileAccess(true);
   const latestRevision = settings.getSnapshot().revision;
   let latestApplied = false;
   const latestWait = settings.waitUntilApplied().then(() => { latestApplied = true; });
+  await Promise.resolve();
+  assert.equal(firstApplied, false, 'JavaScript access must be applied before the host replies');
   settings.markApplied(firstRevision);
   await firstWait;
   assert.equal(firstApplied, true);
@@ -154,7 +160,6 @@ async function main() {
   assert.equal(webView.userAgentString, 'Configured before mounting');
   assert.equal(await settings.getUserAgentString(), 'Configured before mounting');
   webView.isWebviewBinding = true;
-  const host = new WebSettingsHostApiImpl({ getInstance: () => settings }, new WebSettingsCreator());
   let completed = false;
   const pending = host.setUserAgentString(1, 'Mounted UA').then(() => { completed = true; });
   await Promise.resolve();

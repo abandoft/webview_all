@@ -456,8 +456,7 @@ export class OhosWebViewHostApiChannel implements MethodCallHandler {
         result.success(null);
         return;
       case 'WebSettings.setJavaScriptEnabled':
-        this.webSettingsApi.setJavaScriptEnabled(instanceId, value as boolean);
-        result.success(null);
+        this.finishPromise(result, this.webSettingsApi.setJavaScriptEnabled(instanceId, value as boolean));
         return;
       case 'WebSettings.setUserAgentString':
         this.finishPromise(result, this.webSettingsApi.setUserAgentString(instanceId, value as string | null));
