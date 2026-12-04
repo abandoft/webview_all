@@ -3,6 +3,11 @@
 * iOS：修复窗口断开后复用引擎时 WebView 失效的问题。
 * iOS/macOS：修复引擎销毁后标题等属性更新引发的崩溃。
 * iOS/macOS：修复引擎销毁后 JavaScript 通道消息引发的崩溃。
+* Windows：修复关闭含有 WebView 的应用窗口时可能发生的崩溃。
+* OHOS：修复 `setJavaScriptMode` 可能在设置生效前返回的问题。
+* OHOS：修复换页或重写文档后滚动条设置失效的问题。
+* OHOS：支持开启或关闭网页边缘的回弹效果。
+* OHOS：修复首次加载网页时可能卡住的问题。
 
 ## 1.5.4
 

@@ -3,6 +3,11 @@
 * iOS: Fix WebViews failing when reusing an engine after a scene disconnects.
 * iOS/macOS: Prevent crashes from title or other property changes after engine teardown.
 * iOS/macOS: Prevent crashes from JavaScript channel messages after engine teardown.
+* Windows: Fix a crash when closing an app window with a WebView still open.
+* OHOS: Fix `setJavaScriptMode` completing before the new setting takes effect.
+* OHOS: Preserve scrollbar settings across page loads and document rewrites.
+* OHOS: Support toggling the bounce effect at page edges.
+* OHOS: Fix a hang on the first page load.
 
 ## 1.5.4
 
