@@ -68,3 +68,4 @@ For detailed usage, API coverage, and platform limits, see the [Documentation](h
 - [Bili-music](https://github.com/AprDeci/bili-music): A cross-platform music player for Bilibili.
 - [ShonenX](https://github.com/roshancodespace/ShonenX): Discover anime, track your progress, and stream, all in one app.
 - [AFAN](https://github.com/SX-Code/afan): An anime app with video slicing, web media detection, and custom playback sources.
+- [Torrents Digger](https://gitlab.com/ForTheCommunity/torrentsdigger): A cross-platform app for searching and managing (bookmarking, categorizing, and tagging) torrents.

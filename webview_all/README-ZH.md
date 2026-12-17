@@ -69,3 +69,4 @@ Widget build(BuildContext context) {
 - [Bili-music](https://github.com/AprDeci/bili-music)：基于哔哩哔哩的跨平台音乐播放器。
 - [ShonenX](https://github.com/roshancodespace/ShonenX)：发现新番、追踪进度、在线播放一站搞定。
 - [AFAN](https://github.com/SX-Code/afan)：集成切片、网页嗅探、自定义播放源的追番应用。
+- [Torrents Digger](https://gitlab.com/ForTheCommunity/torrentsdigger)： 一款用于搜索和管理（收藏、分类、打标签）种子文件的跨平台应用。
