@@ -8,6 +8,7 @@ set(PLUGIN_NAME "${PROJECT_NAME}_plugin")
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(WEBKIT REQUIRED IMPORTED_TARGET webkit2gtk-4.1)
+pkg_check_modules(GIO_UNIX REQUIRED IMPORTED_TARGET gio-unix-2.0)
 
 add_library(${PLUGIN_NAME} SHARED
   "src/common/method_channel_utils.cc"
@@ -22,6 +23,7 @@ add_library(${PLUGIN_NAME} SHARED
   "src/webview/webview_method_handler.cc"
   "src/webview/webview_browser.cc"
   "src/webview/webview_network.cc"
+  "src/webview/scheme_response_pipe.cc"
   "src/webview/webview_schemes.cc"
 )
 
@@ -41,3 +43,4 @@ target_include_directories(${PLUGIN_NAME} PRIVATE
 target_link_libraries(${PLUGIN_NAME} PRIVATE flutter)
 target_link_libraries(${PLUGIN_NAME} PRIVATE PkgConfig::GTK)
 target_link_libraries(${PLUGIN_NAME} PRIVATE PkgConfig::WEBKIT)
+target_link_libraries(${PLUGIN_NAME} PRIVATE PkgConfig::GIO_UNIX)

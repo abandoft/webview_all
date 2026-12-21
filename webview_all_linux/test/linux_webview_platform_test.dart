@@ -17,6 +17,113 @@ void main() {
   tearDown(_clearLinuxWebViewCreationMock);
 
   test(
+    'stable pages and secure custom schemes have independent transports',
+    () async {
+      final calls = <MethodCall>[];
+      _mockLinuxWebViewCreation(
+        onInstanceCall: calls.add,
+        instanceResponse: (call) => switch (call.method) {
+          'configureResourceScheme' || 'configureCustomSchemes' => true,
+          _ => null,
+        },
+      );
+      final controller = LinuxWebViewController(
+        const PlatformWebViewControllerCreationParams(
+          customSchemes: ['legacy'],
+          customSchemeConfigurations: [
+            WebViewCustomScheme(scheme: 'localapp', isSecure: true),
+          ],
+        ),
+      );
+      addTearDown(controller.dispose);
+      final caps = await controller.getNetworkCapabilities();
+      expect(caps.supportsSecureCustomSchemes, isTrue);
+      expect(
+        controller.resourceCapabilities.supportsStableResourceOrigin,
+        isTrue,
+      );
+      expect(controller.resourceCapabilities.usesLoopbackServer, isTrue);
+      final ordinary = WebViewResourceDelegate(onRequest: (_) => null);
+      expect(await controller.setCustomSchemeDelegate(ordinary), isTrue);
+      final custom = calls.singleWhere(
+        (c) => c.method == 'configureCustomSchemes',
+      );
+      expect(custom.arguments['secureSchemes'], ['localapp']);
+      expect(custom.arguments.containsKey('baseUri'), isFalse);
+      await controller.setResourceDelegate(ordinary);
+      expect(controller.getResourceUri('/')!.host, '127.0.0.1');
+      await controller.setResourceDelegate(
+        WebViewResourceDelegate(originId: 'offline', onRequest: (_) => null),
+      );
+      final stable = controller.getResourceUri('index.html')!;
+      expect(stable.scheme, 'webview-all-resource');
+      expect(stable.host, 'app-offline.webview.invalid');
+      expect(stable.hasPort, isFalse);
+      final registration = calls.singleWhere(
+        (c) => c.method == 'configureResourceScheme',
+      );
+      expect(
+        registration.arguments['channel'],
+        isNot(custom.arguments['channel']),
+      );
+      expect(registration.arguments.containsKey('baseUri'), isFalse);
+      expect(controller.resourceCapabilities.usesLoopbackServer, isFalse);
+      await controller.setResourceDelegate(ordinary);
+      expect(controller.getResourceUri('/')!.host, '127.0.0.1');
+      expect(calls.last.arguments['enabled'], isFalse);
+      expect(controller.resourceCapabilities.usesLoopbackServer, isTrue);
+      expect(await controller.setCustomSchemeDelegate(null), isTrue);
+      expect(calls.last.arguments['channel'], custom.arguments['channel']);
+    },
+  );
+
+  test(
+    'rejected scheme changes preserve the resource handler and its transport',
+    () async {
+      var accept = false;
+      final calls = <MethodCall>[];
+      _mockLinuxWebViewCreation(
+        onInstanceCall: calls.add,
+        instanceResponse: (call) =>
+            call.method == 'configureResourceScheme' ? accept : null,
+      );
+      final controller = LinuxWebViewController(
+        const PlatformWebViewControllerCreationParams(),
+      );
+      addTearDown(controller.dispose);
+      final stable = WebViewResourceDelegate(
+        originId: 'offline',
+        requestTimeout: const Duration(seconds: 75),
+        onRequest: (_) => null,
+      );
+      final ordinary = WebViewResourceDelegate(onRequest: (_) => null);
+      await controller.setResourceDelegate(ordinary);
+      final original = controller.getResourceUri('index.html');
+      await expectLater(
+        controller.setResourceDelegate(stable),
+        throwsStateError,
+      );
+      expect(controller.getResourceUri('index.html'), original);
+      expect(controller.resourceCapabilities.usesLoopbackServer, isTrue);
+      accept = true;
+      await controller.setResourceDelegate(stable);
+      expect(calls.last.arguments['requestTimeoutMillis'], 75000);
+      final url = controller.getResourceUri('index.html');
+      accept = false;
+      await expectLater(
+        controller.setResourceDelegate(ordinary),
+        throwsStateError,
+      );
+      expect(controller.getResourceUri('index.html'), url);
+      expect(controller.resourceCapabilities.usesLoopbackServer, isFalse);
+      accept = true;
+      await controller.setResourceDelegate(null);
+      expect(calls.last.arguments['enabled'], isFalse);
+      expect(controller.getResourceUri('index.html'), isNull);
+    },
+  );
+
+  test(
     'renderer loss ends fullscreen once and reports reload recovery',
     () async {
       final controller = LinuxWebViewController(
@@ -2620,6 +2727,7 @@ void main() {
 }
 
 void _mockLinuxWebViewCreation({
+  Object? Function(MethodCall call)? instanceResponse,
   void Function(MethodCall call)? onRootCall,
   void Function(MethodCall call)? onInstanceCall,
   void Function(int id, MethodCall call)? onInstanceCallWithId,
@@ -2650,7 +2758,7 @@ void _mockLinuxWebViewCreation({
       (MethodCall methodCall) async {
         onInstanceCall?.call(methodCall);
         onInstanceCallWithId?.call(id, methodCall);
-        return null;
+        return instanceResponse?.call(methodCall);
       },
     );
     messenger.setMockMethodCallHandler(

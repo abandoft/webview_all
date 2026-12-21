@@ -1,5 +1,6 @@
 #include "webview/webview_internal.h"
 #include "common/method_channel_utils.h"
+#include "webview/scheme_response_pipe.h"
 #include <libsoup/soup.h>
 #include <memory>
 #include <string>
@@ -10,6 +11,9 @@
 
 namespace {
 constexpr char kSchemes[] = "webview-all-custom-schemes";
+constexpr char kResourceScheme[] = "webview-all-resource";
+constexpr char kResourcePolicy[] = "webview-all-resource-policy";
+using RegisteredSchemes = std::unordered_map<std::string, bool>;
 constexpr char kRegistered[] = "webview-all-registered-schemes";
 struct SchemePolicy;
 struct SchemeRequest : public std::enable_shared_from_this<SchemeRequest> {
@@ -17,28 +21,25 @@ struct SchemeRequest : public std::enable_shared_from_this<SchemeRequest> {
   WebKitURISchemeRequest* request;
   FlMethodChannel* channel;
   GCancellable* cancelled = g_cancellable_new();
-  FlValue* metadata = nullptr;
+  SchemeResponsePipe pipe;
   GInputStream* body = nullptr;
   std::vector<uint8_t> upload;
-  std::string id, base;
+  std::string id;
   guint timer = 0;
-  bool done = false;
-  SchemeRequest(WebKitURISchemeRequest* request, FlMethodChannel* channel,
-                const std::string& base)
+  bool responded = false, done = false;
+  SchemeRequest(WebKitURISchemeRequest* request, FlMethodChannel* channel)
       : request(WEBKIT_URI_SCHEME_REQUEST(g_object_ref(request))),
-        channel(FL_METHOD_CHANNEL(g_object_ref(channel))),
-        base(base) {
+        channel(FL_METHOD_CHANNEL(g_object_ref(channel))) {
     auto* uuid = g_uuid_string_random();
     id = uuid;
     g_free(uuid);
   }
   ~SchemeRequest() {
     if (timer) g_source_remove(timer);
-    if (metadata) fl_value_unref(metadata);
     g_clear_object(&body);
     g_object_unref(cancelled);
     g_object_unref(channel);
-    g_object_unref(request);
+    g_clear_object(&request);
   }
   void cancel_dart() {
     g_autoptr(FlValue) args = fl_value_new_map();
@@ -46,17 +47,19 @@ struct SchemeRequest : public std::enable_shared_from_this<SchemeRequest> {
     fl_method_channel_invoke_method(channel, "cancel", args, nullptr, nullptr,
                                     nullptr);
   }
-  void complete(GInputStream* stream, FlValue* response);
-  void fail();
+  void complete(FlValue* response);
+  void read_response();
+  void finish(bool failed);
+  void fail() { finish(true); }
   void open(bool body_available);
   void read_upload();
-  void start();
+  void start(guint timeout);
 };
 struct SchemePolicy {
   FlBinaryMessenger* messenger;
   FlMethodChannel* channel = nullptr;
-  SoupSession* session = soup_session_new();
-  std::string name, base;
+  std::string name;
+  guint timeout = 30000;
   std::unordered_set<std::string> schemes;
   std::unordered_map<std::string, std::shared_ptr<SchemeRequest>> pending;
   bool enabled = false, closed = false;
@@ -65,7 +68,6 @@ struct SchemePolicy {
   void cancel() {
     auto requests = pending;
     for (auto& entry : requests) entry.second->fail();
-    soup_session_abort(session);
   }
   void close_channel(bool notify = true, bool clear_handler = true) {
     if (!channel) return;
@@ -80,11 +82,10 @@ struct SchemePolicy {
   ~SchemePolicy() {
     cancel();
     close_channel();
-    g_object_unref(session);
     g_object_unref(messenger);
   }
 };
-void SchemeRequest::fail() {
+void SchemeRequest::finish(bool failed) {
   if (done) return;
   done = true;
   if (timer) {
@@ -92,15 +93,54 @@ void SchemeRequest::fail() {
     timer = 0;
   }
   g_cancellable_cancel(cancelled);
-  auto* error =
-      g_error_new_literal(G_IO_ERROR, G_IO_ERROR_CANCELLED,
-                          "The custom scheme request was cancelled or failed.");
-  webkit_uri_scheme_request_finish_error(request, error);
-  g_error_free(error);
-  cancel_dart();
+  pipe.Close(failed);
+  if (!responded) {
+    g_autoptr(GError) error = g_error_new_literal(
+        G_IO_ERROR, G_IO_ERROR_CANCELLED,
+        "The custom scheme request was cancelled or failed.");
+    webkit_uri_scheme_request_finish_error(request, error);
+  }
+  if (failed) cancel_dart();
   if (auto state = owner.lock()) state->pending.erase(id);
 }
-void SchemeRequest::complete(GInputStream* stream, FlValue* response) {
+
+void SchemeRequest::read_response() {
+  if (done) return;
+  g_autoptr(FlValue) args = fl_value_new_map();
+  fl_value_set_string_take(args, "id", fl_value_new_string(id.c_str()));
+  fl_value_set_string_take(args, "length", fl_value_new_int(65536));
+  fl_method_channel_invoke_method(
+      channel, "read", args, cancelled,
+      +[](GObject* object, GAsyncResult* result, gpointer data) {
+        std::unique_ptr<std::shared_ptr<SchemeRequest>> holder(
+            static_cast<std::shared_ptr<SchemeRequest>*>(data));
+        auto request = *holder;
+        g_autoptr(GError) error = nullptr;
+        g_autoptr(FlMethodResponse) reply =
+            fl_method_channel_invoke_method_finish(FL_METHOD_CHANNEL(object),
+                                                   result, &error);
+        if (request->done) return;
+        if (error || !reply || !FL_IS_METHOD_SUCCESS_RESPONSE(reply)) {
+          request->fail();
+          return;
+        }
+        auto* value = fl_method_success_response_get_result(
+            FL_METHOD_SUCCESS_RESPONSE(reply));
+        if (!value || fl_value_get_type(value) == FL_VALUE_TYPE_NULL) {
+          request->finish(false);
+        } else if (fl_value_get_type(value) != FL_VALUE_TYPE_UINT8_LIST ||
+                   !fl_value_get_length(value) ||
+                   fl_value_get_length(value) > 65536) {
+          request->fail();
+        } else {
+          request->pipe.Write(fl_value_get_uint8_list(value),
+                              fl_value_get_length(value));
+        }
+      },
+      new std::shared_ptr<SchemeRequest>(shared_from_this()));
+}
+
+void SchemeRequest::complete(FlValue* response) {
   if (done) return;
   const auto status = map_lookup_int(response, "statusCode", 500);
   const auto* mime = map_lookup_string(response, "mimeType");
@@ -112,6 +152,24 @@ void SchemeRequest::complete(GInputStream* stream, FlValue* response) {
       length < -1) {
     fail();
     return;
+  }
+  g_autoptr(GInputStream) stream = nullptr;
+  if (length == 0) {
+    stream = g_memory_input_stream_new();
+  } else {
+    stream = pipe.Open([weak = weak_from_this()](bool ready) {
+      if (auto request = weak.lock()) {
+        if (ready) {
+          request->read_response();
+        } else {
+          request->fail();
+        }
+      }
+    });
+    if (!stream) {
+      fail();
+      return;
+    }
   }
   auto* result = webkit_uri_scheme_response_new(stream, length);
   webkit_uri_scheme_response_set_status(result, status, "Resource");
@@ -129,15 +187,19 @@ void SchemeRequest::complete(GInputStream* stream, FlValue* response) {
     }
   // WebKit takes full ownership of headers and reads them asynchronously.
   webkit_uri_scheme_response_set_http_headers(result, headers);
-  done = true;
+  responded = true;
   if (timer) {
     g_source_remove(timer);
     timer = 0;
   }
   webkit_uri_scheme_request_finish_with_response(request, result);
   g_object_unref(result);
-  if (auto state = owner.lock()) state->pending.erase(id);
-  if (length == 0) cancel_dart();
+  g_clear_object(&request);
+  if (length == 0) {
+    finish(false);
+  } else {
+    read_response();
+  }
 }
 void SchemeRequest::open(bool body_available) {
   if (done) return;
@@ -192,47 +254,7 @@ void SchemeRequest::open(bool body_available) {
           g_clear_error(&error);
           return;
         }
-        request->metadata = fl_value_ref(response);
-        auto length = map_lookup_int(response, "contentLength", -1);
-        const auto* method =
-            webkit_uri_scheme_request_get_http_method(request->request);
-        if (length == 0 || (method && !strcmp(method, "HEAD"))) {
-          auto* stream = g_memory_input_stream_new();
-          request->complete(stream, response);
-          g_object_unref(stream);
-          return;
-        }
-        auto state = request->owner.lock();
-        if (!state || state->closed) {
-          request->fail();
-          return;
-        }
-        auto uri = request->base + "read/" + request->id;
-        auto* message = soup_message_new("GET", uri.c_str());
-        if (!message) {
-          request->fail();
-          return;
-        }
-        // Only the token-protected body pipe is requested over loopback. The
-        // application's original URI, method and headers already reached Dart.
-        soup_session_send_async(
-            state->session, message, G_PRIORITY_DEFAULT, request->cancelled,
-            +[](GObject* object, GAsyncResult* result, gpointer data) {
-              std::unique_ptr<std::shared_ptr<SchemeRequest>> holder(
-                  static_cast<std::shared_ptr<SchemeRequest>*>(data));
-              auto request = *holder;
-              GError* error = nullptr;
-              auto* stream = soup_session_send_finish(SOUP_SESSION(object),
-                                                      result, &error);
-              if (!stream || error || request->done) {
-                if (!request->done) request->fail();
-              } else
-                request->complete(stream, request->metadata);
-              if (stream) g_object_unref(stream);
-              g_clear_error(&error);
-            },
-            new std::shared_ptr<SchemeRequest>(request));
-        g_object_unref(message);
+        request->complete(response);
       },
       new std::shared_ptr<SchemeRequest>(shared_from_this()));
 }
@@ -277,9 +299,9 @@ void SchemeRequest::read_upload() {
       },
       new std::shared_ptr<SchemeRequest>(shared_from_this()));
 }
-void SchemeRequest::start() {
+void SchemeRequest::start(guint timeout) {
   timer = g_timeout_add_full(
-      G_PRIORITY_DEFAULT, 30000,
+      G_PRIORITY_DEFAULT, timeout,
       +[](gpointer data) -> gboolean {
         auto request = *static_cast<std::shared_ptr<SchemeRequest>*>(data);
         request->timer = 0;
@@ -303,11 +325,13 @@ void SchemeRequest::start() {
 }
 void scheme_requested(WebKitURISchemeRequest* request, gpointer) {
   auto* view = webkit_uri_scheme_request_get_web_view(request);
+  const auto* name = webkit_uri_scheme_request_get_scheme(request);
+  const auto* key =
+      g_strcmp0(name, kResourceScheme) == 0 ? kResourcePolicy : kSchemes;
   auto* pointer = view ? static_cast<std::shared_ptr<SchemePolicy>*>(
-                             g_object_get_data(G_OBJECT(view), kSchemes))
+                             g_object_get_data(G_OBJECT(view), key))
                        : nullptr;
   auto state = pointer ? *pointer : nullptr;
-  const auto* name = webkit_uri_scheme_request_get_scheme(request);
   if (!state || state->closed || !state->enabled || !name ||
       !state->schemes.count(name) || state->pending.size() >= 64) {
     auto* error = g_error_new_literal(
@@ -318,10 +342,10 @@ void scheme_requested(WebKitURISchemeRequest* request, gpointer) {
     return;
   }
   auto pending =
-      std::make_shared<SchemeRequest>(request, state->channel, state->base);
+      std::make_shared<SchemeRequest>(request, state->channel);
   pending->owner = state;
   state->pending[pending->id] = pending;
-  pending->start();
+  pending->start(state->timeout);
 }
 }  // namespace
 
@@ -334,38 +358,51 @@ bool handle_scheme_method(LinuxWebView* view, FlMethodCall* call) {
     respond(call, success_response(value));
     return true;
   }
-  if (strcmp(method, "configureCustomSchemes")) return false;
+  const bool resource = !strcmp(method, "configureResourceScheme");
+  if (!resource && strcmp(method, "configureCustomSchemes")) return false;
+  const auto* key = resource ? kResourcePolicy : kSchemes;
   auto* args = fl_method_call_get_args(call);
   const auto* name = map_lookup_string(args, "channel");
   auto* holder = static_cast<std::shared_ptr<SchemePolicy>*>(
-      g_object_get_data(G_OBJECT(view->web_view), kSchemes));
+      g_object_get_data(G_OBJECT(view->web_view), key));
   auto previous = holder ? *holder : nullptr;
   if (!map_lookup_bool(args, "enabled", false)) {
-    if (previous && name && previous->name == name) {
-      previous->enabled = false;
+    if (previous && (!name || previous->name != name)) {
+      respond(call, success_response(fl_value_new_bool(false)));
+      return true;
+    }
+    if (previous) {
+      previous->closed = true;
       previous->cancel();
+      previous->close_channel(false);
+      g_object_set_data(G_OBJECT(view->web_view), key, nullptr);
     }
     respond(call, success_response(fl_value_new_bool(true)));
     return true;
   }
-  const auto* base = map_lookup_string(args, "baseUri");
   auto* schemes = map_lookup(args, "schemes");
-  g_autoptr(GUri) uri =
-      base ? g_uri_parse(base, G_URI_FLAGS_NONE, nullptr) : nullptr;
-  if (!name || !uri || g_strcmp0(g_uri_get_scheme(uri), "http") ||
-      g_strcmp0(g_uri_get_host(uri), "127.0.0.1") || g_uri_get_userinfo(uri) ||
-      g_uri_get_query(uri) || g_uri_get_fragment(uri) ||
-      g_uri_get_port(uri) <= 0 || !schemes ||
-      fl_value_get_type(schemes) != FL_VALUE_TYPE_LIST ||
-      fl_value_get_length(schemes) == 0 || fl_value_get_length(schemes) > 16) {
+  if (!name ||
+      (!resource &&
+       (!schemes || fl_value_get_type(schemes) != FL_VALUE_TYPE_LIST ||
+        fl_value_get_length(schemes) == 0 || fl_value_get_length(schemes) > 16))) {
     respond(call, success_response(fl_value_new_bool(false)));
     return true;
   }
   auto state = std::make_shared<SchemePolicy>(
       fl_plugin_registrar_get_messenger(view->plugin->registrar));
   state->name = name;
-  state->base = base;
-  for (size_t i = 0; i < fl_value_get_length(schemes); i++) {
+  std::unordered_set<std::string> secure;
+  if (resource) {
+    const auto timeout = map_lookup_int(args, "requestTimeoutMillis", 30000);
+    if (timeout < 1 || timeout > 300000) {
+      respond(call, success_response(fl_value_new_bool(false)));
+      return true;
+    }
+    state->timeout = static_cast<guint>(timeout);
+    state->schemes.insert(kResourceScheme);
+    secure.insert(kResourceScheme);
+  }
+  for (size_t i = 0; !resource && i < fl_value_get_length(schemes); i++) {
     auto* value = fl_value_get_list_value(schemes, i);
     const auto* scheme = fl_value_get_type(value) == FL_VALUE_TYPE_STRING
                              ? fl_value_get_string(value)
@@ -373,6 +410,7 @@ bool handle_scheme_method(LinuxWebView* view, FlMethodCall* call) {
     if (!scheme ||
         !g_regex_match_simple("^[a-z][a-z0-9+.-]{0,31}$", scheme,
                               GRegexCompileFlags{}, GRegexMatchFlags{}) ||
+        !strcmp(scheme, kResourceScheme) ||
         !strcmp(scheme, "http") || !strcmp(scheme, "https") ||
         !strcmp(scheme, "file") || !strcmp(scheme, "data") ||
         !strcmp(scheme, "about") || !strcmp(scheme, "javascript")) {
@@ -381,23 +419,53 @@ bool handle_scheme_method(LinuxWebView* view, FlMethodCall* call) {
     }
     state->schemes.insert(scheme);
   }
+  if (auto* requested = map_lookup(args, "secureSchemes")) {
+    if (resource || fl_value_get_type(requested) != FL_VALUE_TYPE_LIST ||
+        fl_value_get_length(requested) > state->schemes.size()) {
+      respond(call, success_response(fl_value_new_bool(false)));
+      return true;
+    }
+    for (size_t i = 0; i < fl_value_get_length(requested); ++i) {
+      auto* value = fl_value_get_list_value(requested, i);
+      if (fl_value_get_type(value) != FL_VALUE_TYPE_STRING ||
+          !state->schemes.count(fl_value_get_string(value))) {
+        respond(call, success_response(fl_value_new_bool(false)));
+        return true;
+      }
+      secure.insert(fl_value_get_string(value));
+    }
+  }
   auto* context = webkit_web_view_get_context(view->web_view);
-  auto* registered = static_cast<std::unordered_set<std::string>*>(
+  auto* registered = static_cast<RegisteredSchemes*>(
       g_object_get_data(G_OBJECT(context), kRegistered));
   if (!registered) {
-    registered = new std::unordered_set<std::string>();
+    registered = new RegisteredSchemes();
     g_object_set_data_full(
         G_OBJECT(context), kRegistered, registered, +[](gpointer data) {
-          delete static_cast<std::unordered_set<std::string>*>(data);
+          delete static_cast<RegisteredSchemes*>(data);
         });
   }
-  for (const auto& scheme : state->schemes)
-    if (registered->insert(scheme).second) {
-      webkit_web_context_register_uri_scheme(
-          context, scheme.c_str(), scheme_requested, nullptr, nullptr);
-      webkit_security_manager_register_uri_scheme_as_cors_enabled(
-          webkit_web_context_get_security_manager(context), scheme.c_str());
+  // Check the entire batch before modifying a shared WebKit context.
+  for (const auto& scheme : state->schemes) {
+    auto it = registered->find(scheme);
+    if (it != registered->end() && it->second != (secure.count(scheme) != 0)) {
+      respond(call, success_response(fl_value_new_bool(false)));
+      return true;
     }
+  }
+  auto* security = webkit_web_context_get_security_manager(context);
+  for (const auto& scheme : state->schemes) {
+    const bool trusted = secure.count(scheme) != 0;
+    if (!registered->emplace(scheme, trusted).second) continue;
+    webkit_web_context_register_uri_scheme(
+        context, scheme.c_str(), scheme_requested, nullptr, nullptr);
+    webkit_security_manager_register_uri_scheme_as_cors_enabled(
+        security, scheme.c_str());
+    if (trusted) {
+      webkit_security_manager_register_uri_scheme_as_secure(
+          security, scheme.c_str());
+    }
+  }
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   state->channel =
       fl_method_channel_new(state->messenger, name, FL_METHOD_CODEC(codec));
@@ -408,7 +476,7 @@ bool handle_scheme_method(LinuxWebView* view, FlMethodCall* call) {
     previous->close_channel(previous->name != name, previous->name != name);
   }
   g_object_set_data_full(
-      G_OBJECT(view->web_view), kSchemes,
+      G_OBJECT(view->web_view), key,
       new std::shared_ptr<SchemePolicy>(state), +[](gpointer data) {
         delete static_cast<std::shared_ptr<SchemePolicy>*>(data);
       });
@@ -416,12 +484,14 @@ bool handle_scheme_method(LinuxWebView* view, FlMethodCall* call) {
   return true;
 }
 void dispose_scheme_operations(LinuxWebView* view) {
-  auto* pointer = static_cast<std::shared_ptr<SchemePolicy>*>(
-      g_object_get_data(G_OBJECT(view->web_view), kSchemes));
-  if (!pointer) return;
-  auto state = *pointer;
-  state->closed = true;
-  state->cancel();
-  state->close_channel();
-  g_object_set_data(G_OBJECT(view->web_view), kSchemes, nullptr);
+  for (const char* key : {kSchemes, kResourcePolicy}) {
+    auto* pointer = static_cast<std::shared_ptr<SchemePolicy>*>(
+        g_object_get_data(G_OBJECT(view->web_view), key));
+    if (!pointer) continue;
+    auto state = *pointer;
+    state->closed = true;
+    state->cancel();
+    state->close_channel();
+    g_object_set_data(G_OBJECT(view->web_view), key, nullptr);
+  }
 }

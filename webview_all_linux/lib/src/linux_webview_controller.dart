@@ -83,6 +83,7 @@ class LinuxWebViewController extends PlatformWebViewController
       },
       customSchemes: true,
       customSchemeFetch: true,
+      supportsSecureCustomSchemes: true,
       customSchemeRequestBodies: body,
       streamingResponses: true,
       resourceTypes: {
@@ -152,45 +153,14 @@ class LinuxWebViewController extends PlatformWebViewController
     return await _invoke<bool>('setContentRules', {'json': json}) ?? false;
   }
 
-  final Map<String, LinuxResourceServer> _schemeServers = {};
   @override
   Future<bool> configureNetworkBridge(
     Map<String, Object?> configuration,
   ) async {
-    if (configuration['kind'] != 'schemes') return false;
-    final name = configuration['channel']! as String;
-    if (configuration['enabled'] != true) {
-      try {
-        if (!_disposed) {
-          await _invoke<bool>('configureCustomSchemes', configuration);
-        }
-      } finally {
-        await _schemeServers.remove(name)?.close();
-      }
-      return true;
-    }
-    if (_disposed) return false;
-    final bridge = networkBridgeForChannel(name);
-    if (bridge == null) return false;
-    final server = await LinuxResourceServer.bind(bridge, bodyTransport: true);
-    _schemeServers[name] = server;
-    try {
-      final accepted =
-          await _invoke<bool>('configureCustomSchemes', {
-            ...configuration,
-            'baseUri': server.baseUri.toString(),
-          }) ??
-          false;
-      if (!accepted) {
-        _schemeServers.remove(name);
-        await server.close();
-      }
-      return accepted;
-    } catch (_) {
-      _schemeServers.remove(name);
-      await server.close();
-      rethrow;
-    }
+    if (_disposed || configuration['kind'] != 'schemes') return false;
+    return await _invoke<bool>('configureCustomSchemes', configuration) ==
+            true &&
+        !_disposed;
   }
 
   @override
@@ -561,6 +531,12 @@ class LinuxWebViewController extends PlatformWebViewController
   String get resourceUrlScheme => 'http';
 
   @override
+  String get stableResourceUrlScheme => 'webview-all-resource';
+
+  @override
+  bool get usesResourceLoopbackServer => !_usesResourceScheme;
+
+  @override
   Future<void> configureResourceBridge(
     String channel,
     String host,
@@ -569,16 +545,44 @@ class LinuxWebViewController extends PlatformWebViewController
     if (_disposed) throw StateError('The Linux WebView was disposed.');
     await _readyFuture;
     if (_disposed) throw StateError('The Linux WebView was disposed.');
-    if (_resourceServer == null && enabled) {
-      final server = await LinuxResourceServer.bind(resourceBridge);
-      if (_disposed) {
-        await server.close();
-        throw StateError('The Linux WebView was disposed.');
-      }
-      _resourceServer = server;
+    // Keep ordinary media on HTTP. A stable origin uses the dedicated
+    // WebKitGTK scheme, independent of the application's custom schemes.
+    final stable = enabled && host != resourceBridge.host;
+    if (!stable &&
+        !_usesResourceScheme &&
+        (!enabled || _resourceServer != null)) {
+      return;
     }
+    // Bind before disabling an active scheme so a failed bind preserves it.
+    final server = enabled && !stable
+        ? await LinuxResourceServer.bind(resourceBridge)
+        : null;
+    try {
+      if (_disposed) throw StateError('The Linux WebView was disposed.');
+      if (stable || _usesResourceScheme) {
+        final accepted = await _invoke<bool>('configureResourceScheme', {
+          'channel': channel,
+          'enabled': stable,
+          if (stable)
+            'requestTimeoutMillis': resourceDelegateTimeout.inMilliseconds,
+        });
+        if (accepted != true || _disposed) {
+          throw StateError(
+            'WebKitGTK could not configure the resource scheme.',
+          );
+        }
+      }
+    } catch (_) {
+      await server?.close();
+      rethrow;
+    }
+    final previous = _resourceServer;
+    _resourceServer = server;
+    _usesResourceScheme = stable;
+    await previous?.close();
   }
 
+  bool _usesResourceScheme = false;
   LinuxResourceServer? _resourceServer;
   LinuxWebViewController(PlatformWebViewControllerCreationParams params)
     : this._(params);

@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(WEBKIT REQUIRED IMPORTED_TARGET webkit2gtk-4.1)
+pkg_check_modules(GIO_UNIX REQUIRED IMPORTED_TARGET gio-unix-2.0)
 
 add_executable(download_policy_test
   download_policy_test.cc
@@ -16,6 +17,15 @@ target_compile_options(download_policy_test PRIVATE -Wall -Wextra -Werror
   -Wno-unused-parameter)
 
 enable_testing()
+add_executable(scheme_response_pipe_test
+  scheme_response_pipe_test.cc
+  ../src/webview/scheme_response_pipe.cc
+)
+target_include_directories(scheme_response_pipe_test PRIVATE ../src)
+target_link_libraries(scheme_response_pipe_test PRIVATE PkgConfig::GIO_UNIX)
+target_compile_options(scheme_response_pipe_test PRIVATE -Wall -Wextra -Werror)
+add_test(NAME scheme_response_pipe COMMAND scheme_response_pipe_test)
+set_tests_properties(scheme_response_pipe PROPERTIES TIMEOUT 15)
 add_test(NAME download_policy COMMAND download_policy_test)
 add_executable(message_bridge_test message_bridge_test.cc)
 target_link_libraries(message_bridge_test PRIVATE PkgConfig::WEBKIT)

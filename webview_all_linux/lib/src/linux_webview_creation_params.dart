@@ -10,6 +10,7 @@ class LinuxWebViewControllerCreationParams
     WebViewMediaPlaybackPolicy? mediaPlaybackPolicy,
     String? profileName,
     List<String> customSchemes = const [],
+    List<WebViewCustomScheme> customSchemeConfigurations = const [],
     this.developerExtrasEnabled,
     this.downloadsEnabled,
     this.javascriptCanOpenWindowsAutomatically,
@@ -27,6 +28,7 @@ class LinuxWebViewControllerCreationParams
          mediaPlaybackPolicy: mediaPlaybackPolicy,
          profileName: profileName,
          customSchemes: customSchemes,
+         customSchemeConfigurations: customSchemeConfigurations,
          sessionMode: incognito
              ? WebViewSessionMode.isolatedIncognito
              : sessionMode,
