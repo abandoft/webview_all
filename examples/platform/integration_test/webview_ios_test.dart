@@ -6,6 +6,7 @@ import 'package:integration_test/integration_test.dart';
 import 'webview_presentation_test.dart' as presentation;
 import 'webview_form_request_test.dart' as forms;
 import 'webview_resource_test.dart' as resources;
+import 'webview_local_app_test.dart' as offline;
 import 'webview_javascript_test.dart' as javascript;
 import 'webview_browser_test.dart' as browser;
 import 'webview_capture_data_test.dart' as capture;
@@ -27,6 +28,7 @@ void main() {
     group('presentation', presentation.main);
     group('forms', forms.main);
     group('resources', resources.main);
+    group('offline pages', offline.main);
     group('javascript', javascript.main);
     group('browser', browser.main);
     group('capture', capture.main);

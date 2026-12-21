@@ -348,6 +348,34 @@ void main() {
         'owned resource',
       );
       if (caps.streamingResponses && caps.customSchemeFetch) {
+        if (Platform.isLinux) {
+          var interrupted = false;
+          Stream<List<int>> brokenBody() async* {
+            yield utf8.encode('partial');
+            interrupted = true;
+            throw StateError('Fixture stream interrupted');
+          }
+
+          expect(
+            await view.setCustomSchemeDelegate(
+              WebViewResourceDelegate(
+                onRequest: (_) => WebViewResourceResponse.stream(
+                  brokenBody(),
+                  mimeType: 'text/plain',
+                  headers: {'access-control-allow-origin': '*'},
+                ),
+              ),
+            ),
+            isTrue,
+          );
+          final result = await _fetch(
+            tester,
+            view,
+            'fetch("appfixture://assets/broken").then(r=>r.text())',
+          );
+          expect(interrupted, isTrue);
+          expect(result, startsWith('error:'));
+        }
         final stream = StreamController<List<int>>();
         var cancelled = 0;
         stream.onCancel = () {

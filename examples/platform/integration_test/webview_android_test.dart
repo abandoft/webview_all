@@ -10,6 +10,7 @@ import 'webview_download_test.dart' as downloads;
 import 'webview_form_request_test.dart' as forms;
 import 'webview_fullscreen_test.dart' as fullscreen;
 import 'webview_javascript_test.dart' as javascript;
+import 'webview_local_app_test.dart' as offline;
 import 'webview_network_test.dart' as network;
 import 'webview_new_window_test.dart' as windows;
 import 'webview_presentation_test.dart' as presentation;
@@ -21,6 +22,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   group('Android integrations', () {
     group('resources', resources.main);
+    group('offline pages', offline.main);
     group('javascript', javascript.main);
     group('browser', browser.main);
     group('presentation', presentation.main);

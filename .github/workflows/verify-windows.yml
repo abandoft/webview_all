@@ -137,6 +137,12 @@ jobs:
         working-directory: examples/platform
         run: flutter test integration_test/webview_resource_test.dart -d windows
 
+      - name: Test offline pages and persistent origins across controllers
+        if: matrix.flutter == '3.44.x'
+        timeout-minutes: 15
+        working-directory: examples/platform
+        run: flutter test integration_test/webview_local_app_test.dart -d windows
+
       - name: Test profiles, navigation state and page tools
         if: matrix.flutter == '3.44.x'
         timeout-minutes: 15

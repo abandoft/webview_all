@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local WebView</title>
+<style>
+  body { margin: 32px auto; padding: 0 20px; max-width: 620px; font: 16px system-ui; color: #192e39 }
+  h1 { margin-bottom: 8px; font-size: 26px }
+  code { overflow-wrap: anywhere; color: #466270 }
+  button { border: 1px solid #006756; border-radius: 6px; color: #006756; background: white; padding: 6px 12px; font: inherit; cursor: pointer }
+  dl { margin-top: 24px }
+  div { display: flex; gap: 20px; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #e0e6e9 }
+  dd { margin: 0; color: #006756; text-align: right }
+  .unavailable { color: #92400e }
+</style>
+<h1>Offline capability check</h1>
+<code></code>
+<p>Reload or reopen this example to check whether the visit count survives.</p>
+<button type="button" onclick="location.reload()">Reload</button>
+<dl></dl>
+<script>
+document.querySelector('code').textContent = location.origin;
+const results = Object.create(null);
+async function check(name, probe) {
+  const row = document.createElement('div');
+  const label = document.createElement('dt');
+  const status = document.createElement('dd');
+  label.textContent = name;
+  status.textContent = 'Checking…';
+  row.append(label, status);
+  document.querySelector('dl').append(row);
+  let timer;
+  try {
+    const result = await Promise.race([
+      probe(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Timed out')), 5000);
+      })
+    ]);
+    status.textContent = result === true ? 'Available' :
+        result === false ? 'Unavailable' : String(result);
+    if (result === false) status.className = 'unavailable';
+  } catch (error) {
+    status.textContent = error.name === 'Error' ? error.message : error.name;
+    status.className = 'unavailable';
+  } finally {
+    results[name] = status.textContent;
+    clearTimeout(timer);
+  }
+}
+async function worker(type) {
+  if (!self.Worker) return false;
+  const instance = new Worker(type === 'module' ? 'module.js' : 'worker.js', {type});
+  try {
+    return await new Promise(resolve => {
+      instance.onmessage = event => resolve(event.data === 42);
+      instance.onerror = () => resolve(false);
+      setTimeout(() => resolve(false), 4000);
+    });
+  } finally {
+    instance.terminate();
+  }
+}
+async function wasmAnswer() {
+  const bytes = await (await fetch('answer.wasm')).arrayBuffer();
+  const {instance} = await WebAssembly.instantiate(bytes);
+  return instance.exports.answer;
+}
+const checks = [
+  check('Secure context', () => self.isSecureContext === true),
+  check('Cross-origin isolation', () => self.crossOriginIsolated === true),
+  check('Visits in localStorage', () => {
+    const visits = Number(localStorage.getItem('visits')) + 1;
+    localStorage.setItem('visits', String(visits));
+    return visits;
+  }),
+  check('IndexedDB', () => new Promise((resolve, reject) => {
+    const open = indexedDB.open('local-app-demo', 1);
+    open.onsuccess = () => { open.result.close(); resolve(true); };
+    open.onerror = () => reject(open.error);
+  })),
+  check('OPFS', async () => !!navigator.storage?.getDirectory &&
+      (await navigator.storage.getDirectory()).kind === 'directory'),
+  check('Web Locks', () => navigator.locks?.request('demo', () => true) ?? false),
+  check('Worker', () => worker('classic')),
+  check('Module worker', () => worker('module')),
+  check('WebAssembly', async () => (await wasmAnswer())() === 42),
+  check('WebAssembly JSPI', async () => !!self.WebAssembly?.promising &&
+      !!WebAssembly.Suspending && await WebAssembly.promising(await wasmAnswer())() === 42),
+  check('SharedArrayBuffer', () => self.crossOriginIsolated === true &&
+      !!self.SharedArrayBuffer && new SharedArrayBuffer(1).byteLength === 1),
+];
+Promise.all(checks).then(() => { document.title = 'Checks complete'; });
+</script>
+</html>
