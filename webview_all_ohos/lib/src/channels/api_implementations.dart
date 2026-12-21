@@ -276,6 +276,7 @@ class WebViewHostApiImpl extends WebViewHostApi {
       instanceManager.addDartCreatedInstance(instance),
       incognito: instance.incognito,
       customSchemes: instance.customSchemes,
+      secureCustomSchemes: instance.secureCustomSchemes,
     );
   }
 

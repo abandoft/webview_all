@@ -28,6 +28,7 @@ class OhosWebViewProxy {
   final ohos_webview.WebView Function({
     bool incognito,
     List<String> customSchemes,
+    List<String> secureCustomSchemes,
     void Function(int left, int top, int oldLeft, int oldTop)? onScrollChanged,
   })
   createOhosWebView;

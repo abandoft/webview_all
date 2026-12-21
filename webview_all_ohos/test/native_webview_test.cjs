@@ -71,6 +71,22 @@ function deferred() {
 const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 
 async function main() {
+  const { WebSchemeRegistry } = loadSource('WebSchemeRegistry');
+  const registrations = [];
+  NativeController.customizeSchemes = schemes => registrations.push(schemes);
+  assert.deepEqual(WebSchemeRegistry.register(['legacy', 'app'], ['app']), ['legacy', 'app']);
+  const byName = new Map(registrations[0].map(item => [item.schemeName, item]));
+  assert.equal(byName.get('legacy').isSecure, false);
+  assert.equal(byName.get('app').isSecure, true);
+  assert.equal(byName.get('app').isCspBypassing, false);
+  assert.equal(WebSchemeRegistry.register(['legacy'], ['legacy']).length, 0);
+  assert.equal(WebSchemeRegistry.register(['app'], []).length, 0);
+  assert.equal(WebSchemeRegistry.register(['other'], ['missing']).length, 0);
+  assert.deepEqual(WebSchemeRegistry.register(['app'], ['app']), ['app']);
+  assert.equal(registrations.length, 1);
+  WebSchemeRegistry.register(['other'], []);
+  assert.equal(registrations[1].find(item => item.schemeName === 'app').isSecure, true);
+
   const { WebViewHostApiImpl } = loadSource('WebViewHostApiImpl');
   let wait = deferred();
   let posted;

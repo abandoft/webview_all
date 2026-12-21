@@ -200,10 +200,13 @@ class WebViewHostApi {
     int instanceId, {
     bool incognito = false,
     List<String> customSchemes = const [],
+    List<String> secureCustomSchemes = const [],
   }) {
     return _host.invoke<void>('WebView.create', <String, Object?>{
       'instanceId': instanceId,
       if (customSchemes.isNotEmpty) 'customSchemes': customSchemes,
+      if (secureCustomSchemes.isNotEmpty)
+        'secureCustomSchemes': secureCustomSchemes,
       if (incognito) 'incognito': true,
     });
   }

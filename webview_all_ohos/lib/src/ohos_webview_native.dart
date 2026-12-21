@@ -158,6 +158,7 @@ class WebView extends OhosObject {
   WebView({
     this.incognito = false,
     this.customSchemes = const [],
+    this.secureCustomSchemes = const [],
     this.onScrollChanged,
     @visibleForTesting super.binaryMessenger,
     @visibleForTesting super.instanceManager,
@@ -173,6 +174,7 @@ class WebView extends OhosObject {
   WebView.detached({
     this.incognito = false,
     this.customSchemes = const [],
+    this.secureCustomSchemes = const [],
     this.onScrollChanged,
     super.binaryMessenger,
     super.instanceManager,
@@ -182,6 +184,7 @@ class WebView extends OhosObject {
 
   final bool incognito;
   final List<String> customSchemes;
+  final List<String> secureCustomSchemes;
   late final Future<void> _creation;
   Future<void> get creation => _creation;
 
@@ -491,6 +494,7 @@ class WebView extends OhosObject {
     return WebView.detached(
       incognito: incognito,
       customSchemes: customSchemes,
+      secureCustomSchemes: secureCustomSchemes,
       onScrollChanged: onScrollChanged,
       binaryMessenger: _api.binaryMessenger,
       instanceManager: _api.instanceManager,

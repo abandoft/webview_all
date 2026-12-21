@@ -101,6 +101,7 @@ class OhosWebViewControllerCreationParams
     super.sessionMode,
     super.mediaPlaybackPolicy,
     super.customSchemes,
+    super.customSchemeConfigurations,
     this.isAllowFullScreenRotate = false,
     this.domStorageEnabled = true,
     this.javaScriptCanOpenWindowsAutomatically = true,
@@ -153,7 +154,8 @@ class OhosWebViewControllerCreationParams
     return OhosWebViewControllerCreationParams(
       sessionMode: params.sessionMode,
       mediaPlaybackPolicy: params.mediaPlaybackPolicy,
-      customSchemes: params.customSchemes,
+      customSchemes: params.legacyCustomSchemes,
+      customSchemeConfigurations: params.customSchemeConfigurations,
       isAllowFullScreenRotate: isAllowFullScreenRotate,
       domStorageEnabled: domStorageEnabled,
       javaScriptCanOpenWindowsAutomatically:
@@ -390,6 +392,7 @@ class OhosWebViewController extends PlatformWebViewController
       contentRules: true,
       customSchemes: custom,
       customSchemeFetch: custom,
+      supportsSecureCustomSchemes: custom,
       customSchemeRequestBodies: true,
       streamingResponses: true,
       limitation:
@@ -895,6 +898,7 @@ class OhosWebViewController extends PlatformWebViewController
   late final ohos_webview.WebView _webView = _ohosWebViewParams.ohosWebViewProxy
       .createOhosWebView(
         customSchemes: params.customSchemes,
+        secureCustomSchemes: params.secureCustomSchemes,
         incognito: params.sessionMode == WebViewSessionMode.incognito,
         onScrollChanged: withWeakReferenceTo(this, (
           WeakReference<OhosWebViewController> weakReference,

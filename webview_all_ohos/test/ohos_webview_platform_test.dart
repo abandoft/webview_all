@@ -367,7 +367,37 @@ class TestSslAuthHandler extends ohos_webview.SslAuthHandler {
   }
 }
 
+class _LegacySchemeParams extends PlatformWebViewControllerCreationParams {
+  @override
+  List<String> get customSchemes => const ['demo'];
+}
+
 void main() {
+  test('OHOS keeps legacy declarations separate from secure registrations', () {
+    final manager = InstanceManager(onWeakReferenceRemoved: (_) {});
+    OhosWebViewControllerCreationParams convert(
+      PlatformWebViewControllerCreationParams params,
+    ) =>
+        OhosWebViewControllerCreationParams.fromPlatformWebViewControllerCreationParams(
+          params,
+          // ignore: invalid_use_of_protected_member
+          ohosWebStorage: ohos_webview.WebStorage.detached(
+            instanceManager: manager,
+          ),
+        );
+    expect(convert(_LegacySchemeParams()).customSchemes, ['demo']);
+    final mixed = convert(
+      const PlatformWebViewControllerCreationParams(
+        customSchemes: ['legacy'],
+        customSchemeConfigurations: [
+          WebViewCustomScheme(scheme: 'localapp', isSecure: true),
+        ],
+      ),
+    );
+    expect(mixed.customSchemes, ['legacy', 'localapp']);
+    expect(mixed.secureCustomSchemes, ['localapp']);
+  });
+
   test('registerWith sets the OHOS WebView platform implementation', () {
     final WebViewPlatform? previousInstance = WebViewPlatform.instance;
     addTearDown(() {
@@ -949,6 +979,7 @@ void main() {
               ({
                 incognito = false,
                 customSchemes = const <String>[],
+                secureCustomSchemes = const <String>[],
                 onScrollChanged,
               }) => testWebView,
           createOhosWebChromeClient:
@@ -1021,6 +1052,7 @@ void main() {
               ({
                 incognito = false,
                 customSchemes = const <String>[],
+                secureCustomSchemes = const <String>[],
                 onScrollChanged,
               }) => testWebView,
           createOhosWebChromeClient:
@@ -1110,6 +1142,7 @@ void main() {
               ({
                 incognito = false,
                 customSchemes = const <String>[],
+                secureCustomSchemes = const <String>[],
                 onScrollChanged,
               }) => testWebView,
           createOhosWebChromeClient:
@@ -1201,6 +1234,7 @@ void main() {
               ({
                 incognito = false,
                 customSchemes = const <String>[],
+                secureCustomSchemes = const <String>[],
                 onScrollChanged,
               }) => testWebView,
           createOhosWebChromeClient:
@@ -1320,6 +1354,7 @@ void main() {
               ({
                 incognito = false,
                 customSchemes = const <String>[],
+                secureCustomSchemes = const <String>[],
                 onScrollChanged,
               }) => testWebView,
           createOhosWebChromeClient:
@@ -1416,6 +1451,7 @@ void main() {
               ({
                 incognito = false,
                 customSchemes = const <String>[],
+                secureCustomSchemes = const <String>[],
                 onScrollChanged,
               }) {
                 capturedOnScrollChanged = onScrollChanged!;
@@ -1489,6 +1525,7 @@ void main() {
                 ({
                   incognito = false,
                   customSchemes = const <String>[],
+                  secureCustomSchemes = const <String>[],
                   onScrollChanged,
                 }) => testWebView,
             createOhosWebChromeClient:
@@ -1590,6 +1627,7 @@ void main() {
                 ({
                   incognito = false,
                   customSchemes = const <String>[],
+                  secureCustomSchemes = const <String>[],
                   onScrollChanged,
                 }) => testWebView,
             createOhosWebChromeClient:
@@ -1995,6 +2033,7 @@ OhosWebViewController _createTestWebViewController({
             ({
               incognito = false,
               customSchemes = const <String>[],
+              secureCustomSchemes = const <String>[],
               onScrollChanged,
             }) => testWebView,
         createOhosWebChromeClient:

@@ -199,8 +199,9 @@ export class WebViewHostApiImpl {
     this.context = context;
   }
 
-  create(instanceId: number, incognito: boolean = false, schemes: Array<string> = []): void {
-    const registered = WebSchemeRegistry.register(schemes);
+  create(instanceId: number, incognito: boolean = false, schemes: Array<string> = [],
+    secureSchemes: Array<string> = []): void {
+    const registered = WebSchemeRegistry.register(schemes, secureSchemes);
     const displayProxy = new DisplayListenerProxy();
     displayProxy.onPreWebViewInitialization();
     const webView = this.webViewProxy.createWebView(this.binaryMessenger, this.instanceManager);

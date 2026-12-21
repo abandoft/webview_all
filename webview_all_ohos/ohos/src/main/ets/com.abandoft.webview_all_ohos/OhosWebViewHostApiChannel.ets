@@ -142,7 +142,8 @@ export class OhosWebViewHostApiChannel implements MethodCallHandler {
           result.success(null);
           return;
         case 'WebView.create':
-          this.webViewApi.create(call.argument('instanceId'), call.argument('incognito') ?? false, call.argument('customSchemes') ?? []);
+          this.webViewApi.create(call.argument('instanceId'), call.argument('incognito') ?? false,
+            call.argument('customSchemes') ?? [], call.argument('secureCustomSchemes') ?? []);
           result.success(null);
           return;
         case 'WebView.closeSession':
