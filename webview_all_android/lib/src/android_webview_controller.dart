@@ -181,6 +181,7 @@ class AndroidWebViewControllerCreationParams
     WebViewMediaPlaybackPolicy? mediaPlaybackPolicy,
     String? profileName,
     List<String> customSchemes = const [],
+    List<WebViewCustomScheme> customSchemeConfigurations = const [],
     @visibleForTesting android_webview.WebStorage? androidWebStorage,
   }) : androidWebStorage =
            androidWebStorage ??
@@ -192,6 +193,7 @@ class AndroidWebViewControllerCreationParams
          mediaPlaybackPolicy: mediaPlaybackPolicy,
          profileName: profileName,
          customSchemes: customSchemes,
+         customSchemeConfigurations: customSchemeConfigurations,
        ) {
     if (sessionMode == WebViewSessionMode.isolatedIncognito) {
       debugPrint(
@@ -213,7 +215,8 @@ class AndroidWebViewControllerCreationParams
     return AndroidWebViewControllerCreationParams(
       sessionMode: params.sessionMode,
       profileName: params.profileName,
-      customSchemes: params.customSchemes,
+      customSchemes: params.legacyCustomSchemes,
+      customSchemeConfigurations: params.customSchemeConfigurations,
       mediaPlaybackPolicy: params.mediaPlaybackPolicy,
       androidWebStorage: androidWebStorage,
     );

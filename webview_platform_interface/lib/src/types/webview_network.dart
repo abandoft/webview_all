@@ -2,6 +2,19 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'webview_resource.dart';
 
+/// A custom URI scheme declared before creating the native browser environment.
+@immutable
+class WebViewCustomScheme {
+  const WebViewCustomScheme({required this.scheme, this.isSecure = false});
+
+  /// A lowercase, non-reserved scheme name, without a colon or slashes.
+  final String scheme;
+
+  /// Request secure registration for trusted content. Affects the whole
+  /// scheme in the shared engine/context. CORS and CSP still apply.
+  final bool isSecure;
+}
+
 enum WebViewContentRuleAction { block, allow, hideElements, upgradeToHttps }
 
 enum WebViewContentRuleCondition { domain, topUrl, loadType }
@@ -163,6 +176,7 @@ class WebViewNetworkCapabilities {
     this.requestBodies = false,
     this.customSchemes = false,
     this.customSchemeFetch = false,
+    this.supportsSecureCustomSchemes = false,
     this.customSchemeRequestBodies = false,
     this.streamingResponses = false,
     this.limitation,
@@ -179,6 +193,11 @@ class WebViewNetworkCapabilities {
   /// The engine permits fetch/XHR to registered schemes, subject to CORS/CSP.
   /// Android accepts navigation/subresources but rejects these fetch URLs.
   final bool customSchemeFetch;
+
+  /// Can explicitly register secure custom schemes. Check the delegate's
+  /// return value for registration success and isSecureContext on the page.
+  final bool supportsSecureCustomSchemes;
+
   final bool customSchemeRequestBodies;
   final bool streamingResponses;
   final String? limitation;
@@ -218,3 +237,27 @@ class WebViewRequestDelegate {
   )
   onRequest;
 }
+
+bool isValidCustomWebViewScheme(String name) =>
+    RegExp(r'^[a-z][a-z0-9+.-]{0,31}$').hasMatch(name) &&
+    !const {
+      'http',
+      'https',
+      'file',
+      'data',
+      'about',
+      'javascript',
+      'blob',
+      'ws',
+      'wss',
+      'ftp',
+      'mailto',
+      'tel',
+      'intent',
+      'content',
+      'android',
+      'resource',
+      'chrome',
+      'edge',
+      'webview-all-resource',
+    }.contains(name);

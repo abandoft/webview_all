@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import 'webview_session.dart';
 import 'webview_browser.dart';
+import 'webview_network.dart';
 
 /// Object specifying creation parameters for creating a [PlatformWebViewController].
 ///
@@ -45,10 +46,12 @@ class PlatformWebViewControllerCreationParams {
     WebViewMediaPlaybackPolicy? mediaPlaybackPolicy,
     String? profileName,
     List<String> customSchemes = const [],
+    List<WebViewCustomScheme> customSchemeConfigurations = const [],
   }) : _sessionMode = sessionMode,
        _mediaPlaybackPolicy = mediaPlaybackPolicy,
        _profileName = profileName,
        _customSchemes = customSchemes,
+       _customSchemeConfigurations = customSchemeConfigurations,
        _sourceParams = null;
 
   /// Preserves generic policies in const platform-specific converters.
@@ -58,21 +61,67 @@ class PlatformWebViewControllerCreationParams {
     WebViewMediaPlaybackPolicy? mediaPlaybackPolicy,
     String? profileName,
     List<String>? customSchemes,
+    List<WebViewCustomScheme>? customSchemeConfigurations,
   }) : _sessionMode = sessionMode,
        _mediaPlaybackPolicy = mediaPlaybackPolicy,
        _profileName = profileName,
        _customSchemes = customSchemes,
+       _customSchemeConfigurations = customSchemeConfigurations,
        _sourceParams = params;
 
   final WebViewSessionMode? _sessionMode;
   final WebViewMediaPlaybackPolicy? _mediaPlaybackPolicy;
   final String? _profileName;
   final List<String>? _customSchemes;
+  final List<WebViewCustomScheme>? _customSchemeConfigurations;
 
-  /// Non-engine URL schemes declared before native view/environment creation.
-  /// Names must be lowercase and must not name engine-owned protocols.
-  List<String> get customSchemes => List.unmodifiable(
-    _customSchemes ?? _sourceParams?.customSchemes ?? const [],
+  bool get _inheritsSchemes =>
+      _customSchemes == null && _customSchemeConfigurations == null;
+
+  /// All declared names, including those supplied through the structured API.
+  List<String> get customSchemes {
+    if (_inheritsSchemes) {
+      return List.unmodifiable(_sourceParams!.customSchemes);
+    }
+    final names = _customSchemes ?? const <String>[];
+    final configurations = customSchemeConfigurations;
+    if (configurations.isEmpty) return List.unmodifiable(names);
+    final policies = <String, bool>{for (final name in names) name: false};
+    for (final entry in configurations) {
+      final previous = policies[entry.scheme];
+      if (!isValidCustomWebViewScheme(entry.scheme) ||
+          (previous != null && previous != entry.isSecure)) {
+        throw ArgumentError.value(
+          entry.scheme,
+          'customSchemeConfigurations',
+          'Invalid, reserved or conflicting scheme declaration.',
+        );
+      }
+      policies[entry.scheme] = entry.isSecure;
+    }
+    return List.unmodifiable(policies.keys);
+  }
+
+  /// Explicit declarations only. Legacy names keep their original validation.
+  List<WebViewCustomScheme> get customSchemeConfigurations => List.unmodifiable(
+    _inheritsSchemes
+        ? _sourceParams!.customSchemeConfigurations
+        : _customSchemeConfigurations ?? const [],
+  );
+
+  /// Names to copy alongside [customSchemeConfigurations] in platform adapters.
+  /// Read the public getter so older parameter subclasses keep their overrides.
+  List<String> get legacyCustomSchemes {
+    final explicit = customSchemeConfigurations.map((e) => e.scheme).toSet();
+    return List.unmodifiable(customSchemes.where((s) => !explicit.contains(s)));
+  }
+
+  /// Subset requesting explicit secure registration in the native engine.
+  List<String> get secureCustomSchemes => List.unmodifiable(
+    customSchemeConfigurations
+        .where((item) => item.isSecure)
+        .map((item) => item.scheme)
+        .toSet(),
   );
 
   /// A persistent named store. Query namedProfiles support before requesting it;

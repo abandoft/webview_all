@@ -64,6 +64,93 @@ void main() {
   tearDown(() async => bridge.close());
 
   test(
+    'stable origins share URLs but never method channels or callbacks',
+    () async {
+      final second = WebViewResourceBridge(
+        scheme: 'webview-all-resource',
+        configure: (_, _, _) async {},
+      );
+      addTearDown(second.close);
+      WebViewResourceDelegate delegate(int value) => WebViewResourceDelegate(
+        originId: 'offline-1',
+        onRequest: (_) => WebViewResourceResponse.bytes(
+          Uint8List.fromList([value]),
+          mimeType: 'application/octet-stream',
+        ),
+      );
+      await bridge.update(delegate(1));
+      await second.update(delegate(2));
+      final uri = bridge.getResourceUri('index.html')!;
+      expect(uri, second.getResourceUri('index.html'));
+      expect(uri.host, 'app-offline-1.webview.invalid');
+      expect(bridge.channelName, isNot(second.channelName));
+      expect(bridge.channelName, isNot(contains(uri.host)));
+      expect((await open())['statusCode'], 200);
+      await second.handleCall(
+        MethodCall('open', {'id': 'one', 'uri': uri.toString()}),
+      );
+      expect(await second.handleCall(const MethodCall('read', {'id': 'one'})), [
+        2,
+      ]);
+      expect(await readAll(), [1]);
+      await second.close();
+      expect((await open())['statusCode'], 200);
+      expect(await readAll(), [1]);
+    },
+  );
+
+  test(
+    'invalid or failed origin changes preserve the current delegate and URL',
+    () async {
+      await bridge.close();
+      final hosts = <String>[];
+      bridge = WebViewResourceBridge(
+        scheme: 'https',
+        configure: (channel, host, enabled) async {
+          hosts.add(host);
+          if (host.startsWith('app-rejected.')) {
+            throw StateError('native error');
+          }
+        },
+      );
+      WebViewResourceDelegate delegate(String? id) =>
+          WebViewResourceDelegate(originId: id, onRequest: (_) => null);
+      await bridge.update(delegate(null));
+      final original = bridge.getResourceUri('index.html')!;
+      expect(original.host, startsWith('resource-'));
+      await bridge.update(delegate('first'));
+      final first = bridge.getResourceUri('index.html')!;
+      expect(first.scheme, 'https');
+      expect(first.host, hosts.last);
+      expect((await open(uri: original.toString()))['statusCode'], 403);
+      for (final bad in [
+        '',
+        'UPPER',
+        'app.example',
+        '-a',
+        'a-',
+        'a/b',
+        'x@host',
+        'a' * 49,
+      ]) {
+        await expectLater(bridge.update(delegate(bad)), throwsArgumentError);
+      }
+      expect(hosts, hasLength(2));
+      await expectLater(bridge.update(delegate('rejected')), throwsStateError);
+      expect(bridge.getResourceUri('index.html'), first);
+      expect((await open(uri: first.toString()))['statusCode'], 404);
+      await bridge.update(delegate('second'));
+      expect((await open(uri: first.toString()))['statusCode'], 403);
+      final second = bridge.getResourceUri('index.html')!;
+      await bridge.update(null);
+      expect(hosts.last, second.host);
+      expect(bridge.getResourceUri('index.html'), isNull);
+      await bridge.update(delegate(null));
+      expect(bridge.getResourceUri('index.html'), original);
+    },
+  );
+
+  test(
     'isolates controllers and rejects unrelated URLs before invoking application code',
     () async {
       var calls = 0;

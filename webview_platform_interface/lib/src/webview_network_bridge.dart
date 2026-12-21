@@ -4,6 +4,8 @@ import 'platform_webview_controller.dart';
 import 'types/types.dart';
 import 'webview_resource_bridge.dart';
 
+export 'types/webview_network.dart' show isValidCustomWebViewScheme;
+
 /// Common validation and bounded transport for native network adapters.
 mixin WebViewNetworkControllerMixin on PlatformWebViewController {
   Future<bool> configureContentRules(List<Map<String, Object?>> rules) async =>
@@ -27,6 +29,7 @@ mixin WebViewNetworkControllerMixin on PlatformWebViewController {
   late final Set<String> declaredCustomSchemes = Set.unmodifiable(
     params.customSchemes,
   );
+  late final List<String> _secureSchemes = params.secureCustomSchemes;
 
   Future<bool> _updateNetwork(Future<bool> Function() update) {
     final next = _networkUpdates.then((_) async {
@@ -143,9 +146,15 @@ mixin WebViewNetworkControllerMixin on PlatformWebViewController {
       );
       return false;
     }
-    if (delegate?.requestTimeout != null) {
+    if (_secureSchemes.isNotEmpty && !caps.supportsSecureCustomSchemes) {
       debugPrint(
-        'webview_all: requestTimeout applies to application resources only. Custom scheme handlers use the normal deadline.',
+        'webview_all: Explicit secure scheme registration is unavailable. No handler was installed.',
+      );
+      return false;
+    }
+    if (delegate?.requestTimeout != null || delegate?.originId != null) {
+      debugPrint(
+        'webview_all: originId and requestTimeout apply to application resources only.',
       );
     }
     return _replaceBridge(
@@ -154,7 +163,10 @@ mixin WebViewNetworkControllerMixin on PlatformWebViewController {
           ? null
           : WebViewResourceDelegate(onRequest: delegate.onRequest),
       (uri) => declaredCustomSchemes.contains(uri.scheme),
-      {'schemes': declaredCustomSchemes.toList()},
+      {
+        'schemes': declaredCustomSchemes.toList(),
+        if (_secureSchemes.isNotEmpty) 'secureSchemes': _secureSchemes,
+      },
       caps,
     );
   });
@@ -167,6 +179,19 @@ mixin WebViewNetworkControllerMixin on PlatformWebViewController {
     WebViewNetworkCapabilities caps,
   ) async {
     final previous = kind == 'http' ? _requestsBridge : _schemesBridge;
+    if (delegate == null) {
+      // Native handlers only accept removal from their owning channel.
+      if (previous == null) return true;
+      await previous.update(null);
+      if (kind == 'http') {
+        _requestsBridge = null;
+      } else {
+        _schemesBridge = null;
+      }
+      _networkBridges.remove(previous);
+      await previous.close();
+      return !_networkClosed;
+    }
     final weak = WeakReference<WebViewNetworkControllerMixin>(this);
     late WebViewResourceBridge bridge;
     bridge = WebViewResourceBridge(
@@ -185,7 +210,7 @@ mixin WebViewNetworkControllerMixin on PlatformWebViewController {
           'enabled': enabled,
           ...selectors,
         });
-        if (!accepted && enabled) {
+        if (!accepted) {
           throw UnsupportedError('The engine rejected the request handler.');
         }
       },
@@ -223,27 +248,3 @@ mixin WebViewNetworkControllerMixin on PlatformWebViewController {
     );
   }
 }
-
-bool isValidCustomWebViewScheme(String name) =>
-    RegExp(r'^[a-z][a-z0-9+.-]{0,31}$').hasMatch(name) &&
-    !const {
-      'http',
-      'https',
-      'file',
-      'data',
-      'about',
-      'javascript',
-      'blob',
-      'ws',
-      'wss',
-      'ftp',
-      'mailto',
-      'tel',
-      'intent',
-      'content',
-      'android',
-      'resource',
-      'chrome',
-      'edge',
-      'webview-all-resource',
-    }.contains(name);

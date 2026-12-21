@@ -49,6 +49,7 @@ class WebViewSession {
     WebViewSessionMode mode = WebViewSessionMode.incognito,
     WebViewMediaPlaybackPolicy? mediaPlaybackPolicy,
     List<String> customSchemes = const [],
+    List<WebViewCustomScheme> customSchemeConfigurations = const [],
     void Function(WebViewPermissionRequest request)? onPermissionRequest,
   }) async {
     final capabilities = await getCapabilities();
@@ -73,6 +74,7 @@ class WebViewSession {
           sessionMode: mode,
           mediaPlaybackPolicy: mediaPlaybackPolicy,
           customSchemes: customSchemes,
+          customSchemeConfigurations: customSchemeConfigurations,
         ),
         onPermissionRequest: onPermissionRequest,
       );
@@ -158,6 +160,7 @@ class WebViewProfile {
     WebViewSessionMode? mode,
     WebViewMediaPlaybackPolicy? mediaPlaybackPolicy,
     List<String> customSchemes = const [],
+    List<WebViewCustomScheme> customSchemeConfigurations = const [],
   }) async {
     final selectedMode =
         mode ??
@@ -185,6 +188,7 @@ class WebViewProfile {
           profileName: name,
           mediaPlaybackPolicy: mediaPlaybackPolicy,
           customSchemes: customSchemes,
+          customSchemeConfigurations: customSchemeConfigurations,
         ),
       );
       await anchor.platform.prepareSession();

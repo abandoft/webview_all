@@ -8,6 +8,8 @@ class WebViewResourceCapabilities {
   const WebViewResourceCapabilities({
     this.supportsResources = false,
     this.supportsStreaming = false,
+    this.supportsStableResourceOrigin = false,
+    this.usesLoopbackServer = false,
   });
 
   /// Whether application resources can be loaded through controller-issued URLs.
@@ -17,6 +19,14 @@ class WebViewResourceCapabilities {
   ///
   /// Windows supports files and bytes, but not incremental stream responses.
   final bool supportsStreaming;
+
+  /// Whether [WebViewResourceDelegate.originId] can produce repeatable URLs.
+  /// The website data store and engine still control persistence.
+  final bool supportsStableResourceOrigin;
+
+  /// Whether the selected transport uses a loopback HTTP server. Before
+  /// configuration this describes the default transport. Recheck after setup.
+  final bool usesLoopbackServer;
 }
 
 /// A request for an application resource URL issued by a WebView controller.
@@ -124,7 +134,19 @@ class WebViewResourceResponse {
 /// WebView behavior. Replacing or removing the delegate cancels pending work.
 @immutable
 class WebViewResourceDelegate {
-  const WebViewResourceDelegate({required this.onRequest, this.requestTimeout});
+  const WebViewResourceDelegate({
+    required this.onRequest,
+    this.requestTimeout,
+    this.originId,
+  });
+
+  /// Opts into a stable origin for trusted application pages. Use 1–48
+  /// lowercase ASCII letters, digits or internal hyphens. Leave null for a
+  /// random controller-scoped URL. Only applies to setResourceDelegate.
+  ///
+  /// Pages sharing an ID and persistent profile may access each other's
+  /// website data. Use different IDs for unrelated content. The ID is public.
+  final String? originId;
 
   /// Maximum wait for the application resource callback and for each body read.
   ///

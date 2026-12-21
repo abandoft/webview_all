@@ -181,6 +181,8 @@ class WebViewController {
       platform.resourceCapabilities;
 
   /// Serves application resources for URLs issued by [getResourceUri].
+  /// Set [WebViewResourceDelegate.originId] only for trusted pages that
+  /// should share website data across controllers in the same profile.
   ///
   /// Defaults to disabled. Returning null from the delegate produces a 404;
   /// ordinary network requests keep their existing behavior. Removing or
@@ -191,7 +193,8 @@ class WebViewController {
   /// Returns a controller-scoped URL for a resource path, or null on Web.
   ///
   /// Install a delegate first. Treat the returned URL as opaque: its scheme and
-  /// host are platform-dependent and its lifetime is owned by this controller.
+  /// host are platform-dependent. A stable origin can be reused by another
+  /// controller, which must install its own delegate.
   /// Pass an unescaped path; literal percent signs are encoded automatically.
   Uri? getResourceUri(String path) => platform.getResourceUri(path);
 

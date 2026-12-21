@@ -249,9 +249,16 @@ void main() {
       final profile = (await WebViewProfile.create(
         name: 'account',
         customSchemes: ['appfixture'],
+        customSchemeConfigurations: [
+          WebViewCustomScheme(scheme: 'app', isSecure: true),
+        ],
       ))!;
       expect(platform.controllers.single.params.profileName, 'account');
-      expect(platform.controllers.single.params.customSchemes, ['appfixture']);
+      expect(platform.controllers.single.params.customSchemes, [
+        'appfixture',
+        'app',
+      ]);
+      expect(platform.controllers.single.params.secureCustomSchemes, ['app']);
       await profile.close();
     },
   );

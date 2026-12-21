@@ -56,6 +56,7 @@ export 'package:webview_platform_interface/webview_platform_interface.dart'
         WebViewPdfOptions,
         WebViewArchiveFormat,
         WebViewNetworkCapabilities,
+        WebViewCustomScheme,
         WebViewContentRule,
         WebViewContentRuleAction,
         WebViewContentRuleCondition,

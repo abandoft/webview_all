@@ -17,6 +17,30 @@ import 'package:webview_all_wkwebview/webview_all_wkwebview.dart';
 
 import 'webkit_webview_controller_test.mocks.dart';
 
+class _LegacySchemeParams extends PlatformWebViewControllerCreationParams {
+  @override
+  List<String> get customSchemes => const ['demo'];
+}
+
+class _SchemeConfiguration extends WKWebViewConfiguration {
+  _SchemeConfiguration() : super.pigeon_detached();
+
+  final List<List<String>> calls = [];
+
+  @override
+  Future<void> setCustomSchemes(List<String> schemes) async {
+    calls.add(schemes);
+  }
+
+  @override
+  Future<void> setAllowsInlineMediaPlayback(bool allow) async {}
+
+  @override
+  Future<void> setMediaTypesRequiringUserActionForPlayback(
+    AudiovisualMediaType type,
+  ) async {}
+}
+
 @GenerateNiceMocks(<MockSpec<Object>>[
   MockSpec<UIScrollView>(),
   MockSpec<UIScrollViewDelegate>(),
@@ -273,6 +297,31 @@ void main() {
     }
 
     group('WebKitWebViewControllerCreationParams', () {
+      test('forwards legacy and structured names to the native configuration', () {
+        final config = _SchemeConfiguration();
+        PigeonOverrides.wKWebViewConfiguration_new = ({dynamic observeValue}) =>
+            config;
+        WebKitWebViewControllerCreationParams.fromPlatformWebViewControllerCreationParams(
+          _LegacySchemeParams(),
+        );
+        WebKitWebViewControllerCreationParams.fromPlatformWebViewControllerCreationParams(
+          const PlatformWebViewControllerCreationParams(
+            customSchemes: ['demo', 'InvalidName'],
+          ),
+        );
+        WebKitWebViewControllerCreationParams.fromPlatformWebViewControllerCreationParams(
+          const PlatformWebViewControllerCreationParams(
+            customSchemes: ['legacy'],
+            customSchemeConfigurations: [WebViewCustomScheme(scheme: 'app')],
+          ),
+        );
+        expect(config.calls, [
+          ['demo'],
+          ['demo', 'InvalidName'],
+          ['legacy', 'app'],
+        ]);
+      });
+
       test('allowsInlineMediaPlayback', () {
         final mockConfiguration = MockWKWebViewConfiguration();
 

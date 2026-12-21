@@ -16,6 +16,8 @@ mixin WebViewResourceControllerMixin on PlatformWebViewController {
   WebViewResourceBridge? _resourceBridge;
 
   String get resourceUrlScheme;
+  String get stableResourceUrlScheme => resourceUrlScheme;
+  bool get usesResourceLoopbackServer => false;
   bool get supportsStreamingResources => true;
   bool get nativeResourceBodies => false;
 
@@ -37,6 +39,7 @@ mixin WebViewResourceControllerMixin on PlatformWebViewController {
     final weakThis = WeakReference<WebViewResourceControllerMixin>(this);
     return _resourceBridge ??= WebViewResourceBridge(
       scheme: resourceUrlScheme,
+      stableScheme: stableResourceUrlScheme,
       supportsStreaming: supportsStreamingResources,
       nativeBodies: nativeResourceBodies,
       configure: (channel, host, enabled) {
@@ -54,6 +57,8 @@ mixin WebViewResourceControllerMixin on PlatformWebViewController {
       WebViewResourceCapabilities(
         supportsResources: true,
         supportsStreaming: supportsStreamingResources,
+        supportsStableResourceOrigin: true,
+        usesLoopbackServer: usesResourceLoopbackServer,
       );
 
   @override
@@ -79,6 +84,7 @@ mixin WebViewResourceControllerMixin on PlatformWebViewController {
 class WebViewResourceBridge {
   WebViewResourceBridge({
     required String scheme,
+    String? stableScheme,
     required ResourceBridgeConfiguration configure,
     this.supportsStreaming = true,
     this.nativeBodies = false,
@@ -87,10 +93,10 @@ class WebViewResourceBridge {
     this.allowPassThrough = false,
     this.requestTimeout = const Duration(seconds: 30),
     BinaryMessenger? binaryMessenger,
-  }) : _scheme = scheme,
+  }) : _stableScheme = stableScheme ?? scheme,
        _configure = configure,
        host = _newHost() {
-    _baseUri = Uri(scheme: _scheme, host: host, path: '/');
+    _transportUri = Uri(scheme: scheme, host: host, path: '/');
     _channel = MethodChannel(
       'com.abandoft.webview_all/resources/$host',
       const StandardMethodCodec(),
@@ -119,7 +125,7 @@ class WebViewResourceBridge {
     return 'resource-$token.webview.invalid';
   }
 
-  final String _scheme;
+  final String _stableScheme;
   final ResourceBridgeConfiguration _configure;
   final bool supportsStreaming;
 
@@ -131,9 +137,13 @@ class WebViewResourceBridge {
   final bool allowAnyMethod;
   final bool allowPassThrough;
   final Duration requestTimeout;
+
+  /// Unique per bridge, including when multiple views share a public origin.
   final String host;
   late final MethodChannel _channel;
-  late Uri _baseUri;
+  late Uri _transportUri;
+  Uri? _stableUri;
+  Uri get _baseUri => _stableUri ?? _transportUri;
   final Map<String, _ResourceBody> _requests = <String, _ResourceBody>{};
   // A file can still be closing after its request leaves the active map.
   final Set<Future<void>> _fileReleases = <Future<void>>{};
@@ -150,10 +160,10 @@ class WebViewResourceBridge {
 
   String get channelName => _channel.name;
 
-  /// Sets the transport endpoint while no requests are in progress.
+  /// Sets the default transport endpoint while idle or serving a stable URI.
   /// Platform adapters may use a token-protected loopback URL base.
   void setBaseUri(Uri uri) {
-    if (_closed || _requests.isNotEmpty) {
+    if (_closed || (_stableUri == null && _requests.isNotEmpty)) {
       throw StateError('The resource transport is closed or in use.');
     }
     if (uri.scheme.isEmpty ||
@@ -164,7 +174,7 @@ class WebViewResourceBridge {
         !uri.path.endsWith('/')) {
       throw ArgumentError.value(uri, 'uri', 'Invalid resource URL base.');
     }
-    _baseUri = uri;
+    _transportUri = uri;
   }
 
   Uri? getResourceUri(String path) {
@@ -192,6 +202,25 @@ class WebViewResourceBridge {
   }
 
   Future<void> update(WebViewResourceDelegate? delegate) {
+    final originId = delegate?.originId;
+    if (originId != null &&
+        (originId.length > 48 ||
+            !RegExp(r'^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$').hasMatch(originId))) {
+      return Future<void>.error(
+        ArgumentError.value(
+          originId,
+          'originId',
+          'Use 1–48 lowercase ASCII letters, digits or internal hyphens.',
+        ),
+      );
+    }
+    final stableUri = originId == null
+        ? null
+        : Uri(
+            scheme: _stableScheme,
+            host: 'app-$originId.webview.invalid',
+            path: '/',
+          );
     final timeout = delegate?.requestTimeout;
     if (timeout != null &&
         (timeout.inMilliseconds < 1 ||
@@ -218,7 +247,11 @@ class WebViewResourceBridge {
       try {
         await Future.any<void>(<Future<void>>[
           Future<void>.sync(
-            () => _configure(channelName, host, delegate != null),
+            () => _configure(
+              channelName,
+              delegate == null ? _baseUri.host : stableUri?.host ?? host,
+              delegate != null,
+            ),
           ),
           _closedSignal.future,
         ]);
@@ -229,6 +262,9 @@ class WebViewResourceBridge {
         _configurationTimeout = null;
       }
       if (_closed) return;
+      // Publish only after native registration succeeds. The channel and
+      // private transport token stay unique across views and origin changes.
+      _stableUri = stableUri;
       _delegate = delegate;
       cleanup = _cancelAll();
     });

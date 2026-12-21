@@ -20,6 +20,11 @@ import 'package:webview_platform_interface/webview_platform_interface.dart';
 import 'android_navigation_delegate_test.dart';
 import 'android_webview_controller_test.mocks.dart';
 
+class _LegacySchemeParams extends PlatformWebViewControllerCreationParams {
+  @override
+  List<String> get customSchemes => const ['demo'];
+}
+
 @GenerateNiceMocks(<MockSpec<Object>>[
   MockSpec<AndroidNavigationDelegate>(),
   MockSpec<AndroidWebViewController>(),
@@ -368,6 +373,32 @@ void main() {
 
   setUp(() {
     android_webview.PigeonOverrides.pigeon_reset();
+  });
+
+  test('Android preserves legacy getters and explicit scheme declarations', () {
+    AndroidWebViewControllerCreationParams convert(
+      PlatformWebViewControllerCreationParams params,
+    ) =>
+        AndroidWebViewControllerCreationParams.fromPlatformWebViewControllerCreationParams(
+          params,
+          androidWebStorage: MockWebStorage(),
+        );
+
+    expect(convert(_LegacySchemeParams()).customSchemes, ['demo']);
+    const legacy = PlatformWebViewControllerCreationParams(
+      customSchemes: ['demo', 'InvalidName'],
+    );
+    expect(convert(legacy).customSchemes, legacy.customSchemes);
+    final mixed = convert(
+      const PlatformWebViewControllerCreationParams(
+        customSchemes: ['demo'],
+        customSchemeConfigurations: [
+          WebViewCustomScheme(scheme: 'localapp', isSecure: true),
+        ],
+      ),
+    );
+    expect(mixed.customSchemes, ['demo', 'localapp']);
+    expect(mixed.secureCustomSchemes, ['localapp']);
   });
 
   final messenger =

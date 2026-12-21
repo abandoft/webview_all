@@ -140,6 +140,7 @@ class WebKitWebViewControllerCreationParams
     super.mediaPlaybackPolicy,
     super.profileName,
     super.customSchemes,
+    super.customSchemeConfigurations,
     Set<PlaybackMediaTypes>? mediaTypesRequiringUserAction,
     this.allowsInlineMediaPlayback = false,
     this.limitsNavigationsToAppBoundDomains = false,
@@ -234,7 +235,8 @@ class WebKitWebViewControllerCreationParams
   }) : this(
          sessionMode: params.sessionMode,
          profileName: params.profileName,
-         customSchemes: params.customSchemes,
+         customSchemes: params.legacyCustomSchemes,
+         customSchemeConfigurations: params.customSchemeConfigurations,
          mediaPlaybackPolicy: params.mediaPlaybackPolicy,
          mediaTypesRequiringUserAction: mediaTypesRequiringUserAction,
          allowsInlineMediaPlayback: allowsInlineMediaPlayback,
@@ -258,7 +260,8 @@ class WebKitWebViewControllerCreationParams
       super(
         sessionMode: parent.sessionMode,
         profileName: parent.profileName,
-        customSchemes: parent.customSchemes,
+        customSchemes: parent.legacyCustomSchemes,
+        customSchemeConfigurations: parent.customSchemeConfigurations,
         mediaPlaybackPolicy: parent.mediaPlaybackPolicy,
       ) {
     _configuration = configuration;

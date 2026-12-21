@@ -5,20 +5,30 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:webview_platform_interface/webview_platform_interface.dart';
 
+class _LegacyParams extends PlatformWebViewControllerCreationParams {
+  @override
+  final customSchemes = ['legacy'];
+}
+
 class _Controller extends PlatformWebViewController
     with WebViewNetworkControllerMixin {
-  _Controller()
-    : super.implementation(
+  _Controller({
+    PlatformWebViewControllerCreationParams params =
         const PlatformWebViewControllerCreationParams(
           customSchemes: ['appfixture'],
         ),
-      );
+    this.secure = false,
+  }) : super.implementation(params);
+  final bool secure;
+  Map<String, Object?>? lastConfiguration;
   final active = <String, String>{};
   var accept = true;
+  var acceptRemoval = true;
   var configuredRules = <Map<String, Object?>>[];
   @override
   Future<WebViewNetworkCapabilities> getNetworkCapabilities() async =>
-      const WebViewNetworkCapabilities(
+      WebViewNetworkCapabilities(
+        supportsSecureCustomSchemes: secure,
         contentRules: true,
         httpInterception: true,
         customSchemes: true,
@@ -32,10 +42,13 @@ class _Controller extends PlatformWebViewController
 
   @override
   Future<bool> configureNetworkBridge(Map<String, Object?> args) async {
+    lastConfiguration = args;
     final kind = args['kind']! as String, channel = args['channel']! as String;
     if (args['enabled'] == true) {
       if (!accept) return false;
       active[kind] = channel;
+    } else if (!acceptRemoval) {
+      return false;
     } else if (active[kind] == channel) {
       active.remove(kind);
     }
@@ -99,6 +112,78 @@ Future<Map<Object?, Object?>> open(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('converted parameters keep overridden scheme names read-only', () {
+    final source = _LegacyParams();
+    final converted =
+        PlatformWebViewControllerCreationParams.fromPlatformWebViewControllerCreationParams(
+          source,
+        );
+    expect(converted.customSchemes, ['legacy']);
+    expect(() => converted.customSchemes.clear(), throwsUnsupportedError);
+    expect(source.customSchemes, ['legacy']);
+  });
+
+  test('secure registration is explicit and cannot silently fall back', () async {
+    const params = PlatformWebViewControllerCreationParams(
+      customSchemes: ['legacy'],
+      customSchemeConfigurations: [
+        WebViewCustomScheme(scheme: 'localapp', isSecure: true),
+        WebViewCustomScheme(scheme: 'other'),
+      ],
+    );
+    const converted =
+        PlatformWebViewControllerCreationParams.fromPlatformWebViewControllerCreationParams(
+          params,
+        );
+    expect(converted.customSchemes, ['legacy', 'localapp', 'other']);
+    expect(converted.secureCustomSchemes, ['localapp']);
+    final unsupported = _Controller(params: converted);
+    final handler = WebViewResourceDelegate(onRequest: (_) => null);
+    expect(await unsupported.setCustomSchemeDelegate(handler), isFalse);
+    expect(unsupported.lastConfiguration, isNull);
+    final supported = _Controller(params: converted, secure: true);
+    expect(await supported.setCustomSchemeDelegate(handler), isTrue);
+    expect(supported.lastConfiguration!['schemes'], converted.customSchemes);
+    expect(supported.lastConfiguration!['secureSchemes'], ['localapp']);
+    final original = supported.bridge('schemes');
+    supported.acceptRemoval = false;
+    expect(await supported.setCustomSchemeDelegate(null), isFalse);
+    expect(supported.bridge('schemes'), same(original));
+    supported.acceptRemoval = true;
+    expect(await supported.setCustomSchemeDelegate(null), isTrue);
+    expect(supported.active, isEmpty);
+    await supported.disposeNetworkBridges();
+    expect(
+      const WebViewNetworkCapabilities().supportsSecureCustomSchemes,
+      isFalse,
+    );
+    expect(
+      const WebViewResourceCapabilities().supportsStableResourceOrigin,
+      isFalse,
+    );
+  });
+
+  test(
+    'conflicting, invalid and engine-owned secure declarations are rejected',
+    () {
+      for (final name in [
+        'appfixture',
+        'webview-all-resource',
+        'https',
+        'app://',
+        'Foo',
+      ]) {
+        final params = PlatformWebViewControllerCreationParams(
+          customSchemes: const ['appfixture'],
+          customSchemeConfigurations: [
+            WebViewCustomScheme(scheme: name, isSecure: true),
+          ],
+        );
+        expect(() => params.customSchemes, throwsArgumentError);
+      }
+    },
+  );
 
   test(
     'unsupported full-document capture never falls back to the viewport',
