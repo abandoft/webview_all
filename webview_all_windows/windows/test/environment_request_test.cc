@@ -1,4 +1,5 @@
 #include "plugin/environment_request.h"
+#include "webview/custom_scheme_policy.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -7,6 +8,8 @@
 #include <tuple>
 
 using webview_all_windows::EnvironmentRequestAction;
+using webview_all_windows::CanReuseCustomSchemes;
+using webview_all_windows::CustomSchemePolicies;
 using webview_all_windows::HasExplicitEnvironmentOptions;
 using webview_all_windows::SelectEnvironmentRequestAction;
 
@@ -35,6 +38,16 @@ void CheckAction(EnvironmentRequestAction expected,
 } // namespace
 
 int main() {
+  const CustomSchemePolicies active{{"legacy", false}, {"localapp", true}};
+  Check(CanReuseCustomSchemes(active, {}), "no scheme request inherits");
+  Check(CanReuseCustomSchemes(active, {{"localapp", true}}),
+        "a matching subset can reuse the environment");
+  Check(!CanReuseCustomSchemes(active, {{"localapp", false}}),
+        "a legacy declaration cannot inherit secure registration");
+  Check(!CanReuseCustomSchemes(active, {{"legacy", true}}),
+        "a secure declaration cannot upgrade an existing scheme");
+  Check(!CanReuseCustomSchemes(active, {{"other", false}}),
+        "a new name requires a new environment");
   const std::string empty;
   const std::string path = "custom-data";
   Check(!HasExplicitEnvironmentOptions(nullptr, nullptr, nullptr),

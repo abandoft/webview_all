@@ -15,12 +15,14 @@ class WindowsEnvironmentOptions {
     this.browserExePath,
     this.additionalArguments,
     this.customSchemes,
+    this.secureCustomSchemes,
   });
 
   String? userDataPath;
   String? browserExePath;
   String? additionalArguments;
   List<String>? customSchemes;
+  List<String>? secureCustomSchemes;
 }
 
 class WindowsCreateWebViewResult {

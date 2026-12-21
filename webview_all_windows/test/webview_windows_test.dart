@@ -33,6 +33,101 @@ void main() {
     }
   });
 
+  test('secure declarations reach WebView2 environment creation', () async {
+    final calls = <WindowsEnvironmentOptions>[];
+    _mockWindowsWebViewCreation(onEnsureEnvironment: calls.add);
+    final controller = _createWindowsController(
+      const PlatformWebViewControllerCreationParams(
+        customSchemes: ['legacy'],
+        customSchemeConfigurations: [
+          WebViewCustomScheme(scheme: 'localapp', isSecure: true),
+        ],
+      ),
+    );
+    final caps = await controller.getNetworkCapabilities();
+    expect(caps.supportsSecureCustomSchemes, isTrue);
+    expect(calls.single.customSchemes, ['legacy', 'localapp']);
+    expect(calls.single.secureCustomSchemes, ['localapp']);
+    expect(
+      controller.resourceCapabilities.supportsStableResourceOrigin,
+      isTrue,
+    );
+    expect(controller.resourceCapabilities.usesLoopbackServer, isFalse);
+  });
+
+  test('the delegate uses the scheme policy captured at creation', () async {
+    final calls = <WindowsEnvironmentOptions>[];
+    _mockWindowsWebViewCreation(onEnsureEnvironment: calls.add);
+    final names = ['legacy'];
+    final policies = [
+      const WebViewCustomScheme(scheme: 'demo'),
+      const WebViewCustomScheme(scheme: 'trusted', isSecure: true),
+    ];
+    final controller = _createWindowsController(
+      WindowsWebViewControllerCreationParams(
+        customSchemes: names,
+        customSchemeConfigurations: policies,
+        devToolsEnabled: true,
+        downloadsEnabled: false,
+      ),
+    );
+    await controller.getNetworkCapabilities();
+    names.clear();
+    policies[0] = const WebViewCustomScheme(scheme: 'demo', isSecure: true);
+    policies.removeLast();
+    final params = controller.params as WindowsWebViewControllerCreationParams;
+    expect(params.devToolsEnabled, isTrue);
+    expect(params.downloadsEnabled, isFalse);
+    expect(calls.single.customSchemes, ['legacy', 'demo', 'trusted']);
+    expect(calls.single.secureCustomSchemes, ['trusted']);
+    final installed = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          MethodChannel('$windowsWebViewChannelPrefix/$_activeMockTextureId'),
+          (call) async {
+            if (call.method == 'configureNetworkBridge') installed.add(call);
+            return true;
+          },
+        );
+    expect(
+      await controller.setCustomSchemeDelegate(
+        WebViewResourceDelegate(onRequest: (_) => null),
+      ),
+      isTrue,
+    );
+    expect(installed.single.arguments['schemes'], calls.single.customSchemes);
+    expect(
+      installed.single.arguments['secureSchemes'],
+      calls.single.secureCustomSchemes,
+    );
+  });
+
+  test(
+    'conflicting environment policy cannot enable a scheme handler',
+    () async {
+      _mockWindowsWebViewCreation(
+        ensureEnvironmentFailureCode: 'environment_configuration_conflict',
+      );
+      final controller = _createWindowsController(
+        const WindowsWebViewControllerCreationParams(
+          customSchemeConfigurations: [
+            WebViewCustomScheme(scheme: 'localapp', isSecure: true),
+          ],
+        ),
+      );
+      expect(
+        (await controller.getNetworkCapabilities()).supportsSecureCustomSchemes,
+        isFalse,
+      );
+      expect(
+        await controller.setCustomSchemeDelegate(
+          WebViewResourceDelegate(onRequest: (_) => null),
+        ),
+        isFalse,
+      );
+    },
+  );
+
   test(
     'selective clearing uses only native category flags without a renderer',
     () async {

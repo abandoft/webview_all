@@ -31,7 +31,7 @@ private:
     std::optional<std::wstring> user_data_path;
     std::optional<std::wstring> browser_exe_path;
     std::optional<std::string> additional_arguments;
-    std::vector<std::string> custom_schemes;
+    CustomSchemePolicies custom_schemes;
 
     bool operator==(const EnvironmentConfiguration &other) const {
       return PathsEqual(user_data_path, other.user_data_path) &&

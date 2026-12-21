@@ -79,6 +79,7 @@ class WindowsWebViewControllerCreationParams
     super.mediaPlaybackPolicy,
     super.profileName,
     super.customSchemes,
+    super.customSchemeConfigurations,
     this.popupWindowPolicy = WindowsPopupWindowPolicy.sameWindow,
     this.devToolsEnabled = false,
     this.browserAcceleratorKeysEnabled,
@@ -93,6 +94,28 @@ class WindowsWebViewControllerCreationParams
     this.browserAcceleratorKeysEnabled,
     this.downloadsEnabled,
   }) : super.fromPlatformWebViewControllerCreationParams(params);
+
+  // WebView2 fixes the scheme policy when it creates the environment. Keep
+  // that same policy for subsequent delegate changes and related WebViews.
+  factory WindowsWebViewControllerCreationParams._snapshot(
+    PlatformWebViewControllerCreationParams params,
+  ) {
+    final windows = params is WindowsWebViewControllerCreationParams
+        ? params
+        : null;
+    return WindowsWebViewControllerCreationParams(
+      sessionMode: params.sessionMode,
+      mediaPlaybackPolicy: params.mediaPlaybackPolicy,
+      profileName: params.profileName,
+      customSchemes: params.legacyCustomSchemes,
+      customSchemeConfigurations: params.customSchemeConfigurations,
+      popupWindowPolicy:
+          windows?.popupWindowPolicy ?? WindowsPopupWindowPolicy.sameWindow,
+      devToolsEnabled: windows?.devToolsEnabled ?? false,
+      browserAcceleratorKeysEnabled: windows?.browserAcceleratorKeysEnabled,
+      downloadsEnabled: windows?.downloadsEnabled,
+    );
+  }
 
   /// How popup windows should be handled.
   final WindowsPopupWindowPolicy popupWindowPolicy;
@@ -225,6 +248,9 @@ class WindowsWebViewController extends PlatformWebViewController
   @override
   Future<WebViewNetworkCapabilities> getNetworkCapabilities() async {
     await _ensureInitialized();
+    final custom =
+        params.customSchemes.isEmpty ||
+        await _webviewController.supportsCustomSchemes();
     return WebViewNetworkCapabilities(
       contentRules: true,
       resourceTypes: {
@@ -239,12 +265,9 @@ class WindowsWebViewController extends PlatformWebViewController
         WebViewNetworkResourceType.other,
       },
       httpInterception: true,
-      customSchemes:
-          params.customSchemes.isEmpty ||
-          await _webviewController.supportsCustomSchemes(),
-      customSchemeFetch:
-          params.customSchemes.isEmpty ||
-          await _webviewController.supportsCustomSchemes(),
+      customSchemes: custom,
+      customSchemeFetch: custom,
+      supportsSecureCustomSchemes: custom,
       customSchemeRequestBodies: true,
       requestBodies: true,
       limitation:
@@ -616,8 +639,17 @@ class WindowsWebViewController extends PlatformWebViewController
   WindowsWebViewController(
     PlatformWebViewControllerCreationParams params, {
     String? sharedProfileName,
+  }) : this._(
+         WindowsWebViewControllerCreationParams._snapshot(params),
+         sharedProfileName: sharedProfileName,
+       );
+
+  WindowsWebViewController._(
+    WindowsWebViewControllerCreationParams params, {
+    String? sharedProfileName,
   }) : _webviewController = native_webview.WebviewController(
          customSchemes: params.customSchemes,
+         secureCustomSchemes: params.secureCustomSchemes,
          incognito: params.sessionMode != WebViewSessionMode.shared,
          profileName:
              sharedProfileName ??
@@ -633,13 +665,7 @@ class WindowsWebViewController extends PlatformWebViewController
                              .padLeft(2, '0'),
                        ).join()),
        ),
-       super.implementation(
-         params is WindowsWebViewControllerCreationParams
-             ? params
-             : WindowsWebViewControllerCreationParams.fromPlatformWebViewControllerCreationParams(
-                 params,
-               ),
-       ) {
+       super.implementation(params) {
     if (params.mediaPlaybackPolicy != null) {
       debugPrint(
         'webview_all_windows: per-view autoplay gesture configuration is unavailable; the engine retains its normal media playback policy.',
@@ -792,8 +818,16 @@ class WindowsWebViewController extends PlatformWebViewController
     String? userDataPath,
     String? browserExePath,
     String? additionalArguments,
+    List<WebViewCustomScheme> customSchemeConfigurations = const [],
   }) {
+    final params = PlatformWebViewControllerCreationParams(
+      customSchemeConfigurations: customSchemeConfigurations,
+    );
     return native_webview.WebviewController.initializeEnvironment(
+      customSchemes: customSchemeConfigurations.isEmpty
+          ? null
+          : params.customSchemes,
+      secureCustomSchemes: params.secureCustomSchemes,
       userDataPath: userDataPath,
       browserExePath: browserExePath,
       additionalArguments: additionalArguments,
@@ -816,8 +850,16 @@ class WindowsWebViewController extends PlatformWebViewController
     String? userDataPath,
     String? browserExePath,
     String? additionalArguments,
+    List<WebViewCustomScheme> customSchemeConfigurations = const [],
   }) {
+    final params = PlatformWebViewControllerCreationParams(
+      customSchemeConfigurations: customSchemeConfigurations,
+    );
     return native_webview.WebviewController.ensureEnvironment(
+      customSchemes: customSchemeConfigurations.isEmpty
+          ? null
+          : params.customSchemes,
+      secureCustomSchemes: params.secureCustomSchemes,
       userDataPath: userDataPath,
       browserExePath: browserExePath,
       additionalArguments: additionalArguments,

@@ -97,7 +97,7 @@ void WebviewHost::Create(std::optional<std::wstring> user_data_directory,
                          std::optional<std::wstring> browser_exe_path,
                          std::optional<std::string> arguments,
                          WebviewHostCreationCallback callback,
-                         const std::vector<std::string>& custom_schemes) {
+                         const CustomSchemePolicies& custom_schemes) {
   wil::com_ptr<CoreWebView2EnvironmentOptions> opts;
   if (arguments.has_value() || !custom_schemes.empty()) {
     opts = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
@@ -124,7 +124,7 @@ void WebviewHost::Create(std::optional<std::wstring> user_data_directory,
       std::vector<Microsoft::WRL::ComPtr<ICoreWebView2CustomSchemeRegistration>> owned;
       std::vector<ICoreWebView2CustomSchemeRegistration*> registrations;
       const wchar_t* origins[] = {L"*"};
-      for (const auto& name : custom_schemes) {
+      for (const auto& [name, secure] : custom_schemes) {
         if (name.empty() || name.size() > 32 || name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789+.-") != std::string::npos ||
             name.front() < 'a' || name.front() > 'z' ||
             name == "http" || name == "https" || name == "file" || name == "about" || name == "data" || name == "javascript" || name == "blob" || name == "ws" || name == "wss") {
@@ -132,9 +132,8 @@ void WebviewHost::Create(std::optional<std::wstring> user_data_directory,
         }
         auto registration = Microsoft::WRL::Make<CoreWebView2CustomSchemeRegistration>(util::Utf16FromUtf8(name).c_str());
         auto hr = registration ? registration->put_HasAuthorityComponent(TRUE) : E_OUTOFMEMORY;
-        if (SUCCEEDED(hr)) hr = registration->put_TreatAsSecure(FALSE);
-        // The response must still explicitly authorize CORS. No secure-context
-        // privileges or CSP bypass are granted by registering a name.
+        if (SUCCEEDED(hr)) hr = registration->put_TreatAsSecure(secure ? TRUE : FALSE);
+        // Secure registration never bypasses the response CORS or CSP checks.
         if (SUCCEEDED(hr)) hr = registration->SetAllowedOrigins(1, origins);
         if (FAILED(hr)) { callback(WebviewHostCreationResult{nullptr, hr, "Configuring a custom scheme failed."}); return; }
         registrations.push_back(registration.Get()); owned.push_back(registration);

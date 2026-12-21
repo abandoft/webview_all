@@ -161,6 +161,7 @@ class WebviewController extends ValueNotifier<WebviewValue> {
     String? browserExePath,
     String? additionalArguments,
     List<String>? customSchemes,
+    List<String>? secureCustomSchemes,
   }) async {
     return _hostApi.initializeEnvironment(
       WindowsEnvironmentOptions(
@@ -168,6 +169,7 @@ class WebviewController extends ValueNotifier<WebviewValue> {
         browserExePath: browserExePath,
         additionalArguments: additionalArguments,
         customSchemes: customSchemes,
+        secureCustomSchemes: secureCustomSchemes,
       ),
     );
   }
@@ -186,6 +188,7 @@ class WebviewController extends ValueNotifier<WebviewValue> {
     String? browserExePath,
     String? additionalArguments,
     List<String>? customSchemes,
+    List<String>? secureCustomSchemes,
   }) async {
     return _hostApi.ensureEnvironment(
       WindowsEnvironmentOptions(
@@ -193,6 +196,7 @@ class WebviewController extends ValueNotifier<WebviewValue> {
         browserExePath: browserExePath,
         additionalArguments: additionalArguments,
         customSchemes: customSchemes,
+        secureCustomSchemes: secureCustomSchemes,
       ),
     );
   }
@@ -593,11 +597,13 @@ class WebviewController extends ValueNotifier<WebviewValue> {
     this.incognito = false,
     this.profileName,
     this.customSchemes = const [],
+    this.secureCustomSchemes = const [],
   }) : super(WebviewValue.uninitialized());
 
   final bool incognito;
   final String? profileName;
   final List<String> customSchemes;
+  final List<String> secureCustomSchemes;
   bool _customSchemesReady = false;
   Future<bool> supportsCustomSchemes() async {
     await ready;
@@ -620,7 +626,10 @@ class WebviewController extends ValueNotifier<WebviewValue> {
     try {
       if (customSchemes.isNotEmpty) {
         try {
-          await ensureEnvironment(customSchemes: customSchemes);
+          await ensureEnvironment(
+            customSchemes: customSchemes,
+            secureCustomSchemes: secureCustomSchemes,
+          );
           _customSchemesReady = true;
         } catch (error) {
           debugPrint(

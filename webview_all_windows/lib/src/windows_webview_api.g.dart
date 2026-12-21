@@ -103,6 +103,7 @@ class WindowsEnvironmentOptions {
     this.browserExePath,
     this.additionalArguments,
     this.customSchemes,
+    this.secureCustomSchemes,
   });
 
   String? userDataPath;
@@ -113,12 +114,15 @@ class WindowsEnvironmentOptions {
 
   List<String>? customSchemes;
 
+  List<String>? secureCustomSchemes;
+
   List<Object?> _toList() {
     return <Object?>[
       userDataPath,
       browserExePath,
       additionalArguments,
       customSchemes,
+      secureCustomSchemes,
     ];
   }
 
@@ -132,6 +136,7 @@ class WindowsEnvironmentOptions {
       browserExePath: result[1] as String?,
       additionalArguments: result[2] as String?,
       customSchemes: (result[3] as List<Object?>?)?.cast<String>(),
+      secureCustomSchemes: (result[4] as List<Object?>?)?.cast<String>(),
     );
   }
 
@@ -144,7 +149,7 @@ class WindowsEnvironmentOptions {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(userDataPath, other.userDataPath) && _deepEquals(browserExePath, other.browserExePath) && _deepEquals(additionalArguments, other.additionalArguments) && _deepEquals(customSchemes, other.customSchemes);
+    return _deepEquals(userDataPath, other.userDataPath) && _deepEquals(browserExePath, other.browserExePath) && _deepEquals(additionalArguments, other.additionalArguments) && _deepEquals(customSchemes, other.customSchemes) && _deepEquals(secureCustomSchemes, other.secureCustomSchemes);
   }
 
   @override
@@ -153,7 +158,7 @@ class WindowsEnvironmentOptions {
 
   @override
   String toString() {
-    return 'WindowsEnvironmentOptions(userDataPath: $userDataPath, browserExePath: $browserExePath, additionalArguments: $additionalArguments, customSchemes: $customSchemes)';
+    return 'WindowsEnvironmentOptions(userDataPath: $userDataPath, browserExePath: $browserExePath, additionalArguments: $additionalArguments, customSchemes: $customSchemes, secureCustomSchemes: $secureCustomSchemes)';
   }
 }
 

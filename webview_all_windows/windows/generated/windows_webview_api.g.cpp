@@ -327,11 +327,13 @@ WindowsEnvironmentOptions::WindowsEnvironmentOptions(
   const std::string* user_data_path,
   const std::string* browser_exe_path,
   const std::string* additional_arguments,
-  const EncodableList* custom_schemes)
+  const EncodableList* custom_schemes,
+  const EncodableList* secure_custom_schemes)
  : user_data_path_(user_data_path ? std::optional<std::string>(*user_data_path) : std::nullopt),
     browser_exe_path_(browser_exe_path ? std::optional<std::string>(*browser_exe_path) : std::nullopt),
     additional_arguments_(additional_arguments ? std::optional<std::string>(*additional_arguments) : std::nullopt),
-    custom_schemes_(custom_schemes ? std::optional<EncodableList>(*custom_schemes) : std::nullopt) {}
+    custom_schemes_(custom_schemes ? std::optional<EncodableList>(*custom_schemes) : std::nullopt),
+    secure_custom_schemes_(secure_custom_schemes ? std::optional<EncodableList>(*secure_custom_schemes) : std::nullopt) {}
 
 const std::string* WindowsEnvironmentOptions::user_data_path() const {
   return user_data_path_ ? &(*user_data_path_) : nullptr;
@@ -385,13 +387,27 @@ void WindowsEnvironmentOptions::set_custom_schemes(const EncodableList& value_ar
 }
 
 
+const EncodableList* WindowsEnvironmentOptions::secure_custom_schemes() const {
+  return secure_custom_schemes_ ? &(*secure_custom_schemes_) : nullptr;
+}
+
+void WindowsEnvironmentOptions::set_secure_custom_schemes(const EncodableList* value_arg) {
+  secure_custom_schemes_ = value_arg ? std::optional<EncodableList>(*value_arg) : std::nullopt;
+}
+
+void WindowsEnvironmentOptions::set_secure_custom_schemes(const EncodableList& value_arg) {
+  secure_custom_schemes_ = value_arg;
+}
+
+
 EncodableList WindowsEnvironmentOptions::ToEncodableList() const {
   EncodableList list;
-  list.reserve(4);
+  list.reserve(5);
   list.push_back(user_data_path_ ? EncodableValue(*user_data_path_) : EncodableValue());
   list.push_back(browser_exe_path_ ? EncodableValue(*browser_exe_path_) : EncodableValue());
   list.push_back(additional_arguments_ ? EncodableValue(*additional_arguments_) : EncodableValue());
   list.push_back(custom_schemes_ ? EncodableValue(*custom_schemes_) : EncodableValue());
+  list.push_back(secure_custom_schemes_ ? EncodableValue(*secure_custom_schemes_) : EncodableValue());
   return list;
 }
 
@@ -413,11 +429,15 @@ WindowsEnvironmentOptions WindowsEnvironmentOptions::FromEncodableList(const Enc
   if (!encodable_custom_schemes.IsNull()) {
     decoded.set_custom_schemes(std::get<EncodableList>(encodable_custom_schemes));
   }
+  auto& encodable_secure_custom_schemes = list[4];
+  if (!encodable_secure_custom_schemes.IsNull()) {
+    decoded.set_secure_custom_schemes(std::get<EncodableList>(encodable_secure_custom_schemes));
+  }
   return decoded;
 }
 
 bool WindowsEnvironmentOptions::operator==(const WindowsEnvironmentOptions& other) const {
-  return PigeonInternalDeepEquals(user_data_path_, other.user_data_path_) && PigeonInternalDeepEquals(browser_exe_path_, other.browser_exe_path_) && PigeonInternalDeepEquals(additional_arguments_, other.additional_arguments_) && PigeonInternalDeepEquals(custom_schemes_, other.custom_schemes_);
+  return PigeonInternalDeepEquals(user_data_path_, other.user_data_path_) && PigeonInternalDeepEquals(browser_exe_path_, other.browser_exe_path_) && PigeonInternalDeepEquals(additional_arguments_, other.additional_arguments_) && PigeonInternalDeepEquals(custom_schemes_, other.custom_schemes_) && PigeonInternalDeepEquals(secure_custom_schemes_, other.secure_custom_schemes_);
 }
 
 bool WindowsEnvironmentOptions::operator!=(const WindowsEnvironmentOptions& other) const {
@@ -430,6 +450,7 @@ size_t WindowsEnvironmentOptions::Hash() const {
   result = result * 31 + PigeonInternalDeepHash(browser_exe_path_);
   result = result * 31 + PigeonInternalDeepHash(additional_arguments_);
   result = result * 31 + PigeonInternalDeepHash(custom_schemes_);
+  result = result * 31 + PigeonInternalDeepHash(secure_custom_schemes_);
   return result;
 }
 
@@ -461,6 +482,13 @@ std::ostream& operator<<(
   os << ", custom_schemes: ";
   if (obj.custom_schemes_) {
     os << PigeonInternalToString(*obj.custom_schemes_);
+  }
+  else {
+    os << "null";
+  }
+  os << ", secure_custom_schemes: ";
+  if (obj.secure_custom_schemes_) {
+    os << PigeonInternalToString(*obj.secure_custom_schemes_);
   }
   else {
     os << "null";

@@ -18,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "webview/custom_scheme_policy.h"
 #include "webview/webview.h"
 #include <windows.ui.composition.h>
 
@@ -74,7 +75,7 @@ public:
                      std::optional<std::wstring> browser_exe_path,
                      std::optional<std::string> arguments,
                      WebviewHostCreationCallback callback,
-                     const std::vector<std::string>& custom_schemes = {});
+                     const CustomSchemePolicies& custom_schemes = {});
 
   void CreateWebview(
       HWND parent_window,

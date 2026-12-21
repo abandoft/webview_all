@@ -323,16 +323,23 @@ void WindowsHostApi::EnsureEnvironment(
                                     options.additional_arguments())) {
     requested = ResolveEnvironmentConfiguration(options);
   }
-  const auto* active = environment_configuration_ ? &*environment_configuration_ :
-      pending_environment_configuration_ ? &*pending_environment_configuration_ : nullptr;
-  if (options.custom_schemes() && !requested) {
-    requested = active ? *active : ResolveEnvironmentConfiguration(options);
-    requested->custom_schemes = ResolveEnvironmentConfiguration(options).custom_schemes;
+  const auto* active =
+      environment_configuration_ ? &*environment_configuration_
+      : pending_environment_configuration_ ? &*pending_environment_configuration_
+                                           : nullptr;
+  const bool declares_schemes = options.custom_schemes() ||
+      (options.secure_custom_schemes() && !options.secure_custom_schemes()->empty());
+  if (declares_schemes && !requested) {
+    requested = ResolveEnvironmentConfiguration(options);
+    if (active) {
+      requested->user_data_path = active->user_data_path;
+      requested->browser_exe_path = active->browser_exe_path;
+      requested->additional_arguments = active->additional_arguments;
+    }
   }
-  if (active && requested) {
-    if (!options.custom_schemes() || std::includes(active->custom_schemes.begin(), active->custom_schemes.end(),
-        requested->custom_schemes.begin(), requested->custom_schemes.end()))
-      requested->custom_schemes = active->custom_schemes;
+  if (active && requested &&
+      CanReuseCustomSchemes(active->custom_schemes, requested->custom_schemes)) {
+    requested->custom_schemes = active->custom_schemes;
   }
 
   switch (SelectEnvironmentRequestAction(requested, webview_host_ != nullptr,
@@ -376,13 +383,25 @@ WindowsHostApi::ResolveEnvironmentConfiguration(
       !options.browser_exe_path()->empty()) {
     browser_exe_path = util::Utf16FromUtf8(*options.browser_exe_path());
   }
-  std::vector<std::string> schemes;
-  if (options.custom_schemes()) for (const auto& value : *options.custom_schemes()) {
-    const auto* name = std::get_if<std::string>(&value);
-    schemes.push_back(name ? *name : "?invalid");
+  CustomSchemePolicies schemes;
+  if (options.custom_schemes()) {
+    for (const auto& value : *options.custom_schemes()) {
+      const auto* name = std::get_if<std::string>(&value);
+      schemes.emplace(name ? *name : "?invalid", false);
+    }
   }
-  std::sort(schemes.begin(), schemes.end());
-  schemes.erase(std::unique(schemes.begin(), schemes.end()), schemes.end());
+  if (options.secure_custom_schemes()) {
+    for (const auto& value : *options.secure_custom_schemes()) {
+      const auto* name = std::get_if<std::string>(&value);
+      auto entry = name ? schemes.find(*name) : schemes.end();
+      if (entry == schemes.end()) {
+        // The normal environment validation rejects undeclared names.
+        schemes.emplace("?invalid", false);
+        break;
+      }
+      entry->second = true;
+    }
+  }
   return EnvironmentConfiguration{
       NormalizeEnvironmentPath(std::move(user_data_path)),
       NormalizeEnvironmentPath(std::move(browser_exe_path)),

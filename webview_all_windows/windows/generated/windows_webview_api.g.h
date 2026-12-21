@@ -69,7 +69,8 @@ class WindowsEnvironmentOptions {
     const std::string* user_data_path,
     const std::string* browser_exe_path,
     const std::string* additional_arguments,
-    const ::flutter::EncodableList* custom_schemes);
+    const ::flutter::EncodableList* custom_schemes,
+    const ::flutter::EncodableList* secure_custom_schemes);
 
   const std::string* user_data_path() const;
   void set_user_data_path(const std::string_view* value_arg);
@@ -87,6 +88,10 @@ class WindowsEnvironmentOptions {
   void set_custom_schemes(const ::flutter::EncodableList* value_arg);
   void set_custom_schemes(const ::flutter::EncodableList& value_arg);
 
+  const ::flutter::EncodableList* secure_custom_schemes() const;
+  void set_secure_custom_schemes(const ::flutter::EncodableList* value_arg);
+  void set_secure_custom_schemes(const ::flutter::EncodableList& value_arg);
+
   bool operator==(const WindowsEnvironmentOptions& other) const;
   bool operator!=(const WindowsEnvironmentOptions& other) const;
   /// Returns a hash code value for the object. This method is supported for the benefit of hash tables.
@@ -102,6 +107,7 @@ class WindowsEnvironmentOptions {
   std::optional<std::string> browser_exe_path_;
   std::optional<std::string> additional_arguments_;
   std::optional<::flutter::EncodableList> custom_schemes_;
+  std::optional<::flutter::EncodableList> secure_custom_schemes_;
 };
 
 
