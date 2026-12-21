@@ -85,13 +85,34 @@ if (url != null) {
 
 Android、iOS、macOS、Linux、OHOS 支持文件、字节及流响应。Windows 支持文件和字节响应，可通过 `controller.resourceCapabilities.supportsStreaming` 判断持续流能力；不支持的流响应会打印说明并使该资源加载失败，不会中断应用。Web 暂不支持，设置代理会打印说明，`getResourceUri` 返回 `null`。
 
-移除代理可调用 `setResourceDelegate(null)`。资源 URL 由所属 controller 管理，销毁后失效；网页的 CORS、CSP 和媒体格式限制仍然适用。代理应校验请求，只返回应用允许网页读取的文件。
+移除代理可调用 `setResourceDelegate(null)`。每个 controller 独立管理自己的处理器，销毁后停止提供资源；网页的 CORS、CSP 和媒体格式限制仍然适用。代理应校验请求，只返回应用允许网页读取的文件。
 
-Linux 使用带随机访问路径的本机 HTTP 服务，以兼容 WebKitGTK 的音视频加载。服务只监听本机地址，随 controller 关闭；资源 URL 仅应交给获准读取资源的页面。
+Linux 默认使用带随机访问路径的本机 HTTP 服务，以兼容 WebKitGTK 的音视频加载。服务只监听本机地址，随 controller 关闭；资源 URL 仅应交给获准读取资源的页面。
 
 使用 `loadHtmlString` 时，可将资源 URL 的根路径作为 `baseUrl`，让页面与资源保持同源。
 
 Android WebView 无法可靠处理 `If-Range` 不匹配时忽略 Range 的回退，且已知长度的资源不能超过 2,147,483,647 字节，遇到这些情况会打印说明并返回 501。前者可移除 Range 或 If-Range 后重试；更大的内容可用不指定长度的流顺序读取。
+
+## 固定本地页面的来源
+
+从 1.5.6 开始，可信的离线应用可以指定 `originId`。下例中的 `handleRequest` 负责返回入口 HTML 和获准访问的子资源。
+
+```dart
+if (controller.resourceCapabilities.supportsStableResourceOrigin) {
+  await controller.setResourceDelegate(
+    WebViewResourceDelegate(originId: 'offline-ide', onRequest: handleRequest),
+  );
+  await controller.loadRequest(controller.getResourceUri('index.html')!);
+}
+```
+
+默认地址仅供当前 controller 使用。`originId` 限 1–48 个小写英文字母、数字或连字符，首尾不能是连字符。非法值会抛出 `ArgumentError`，原代理保持不变。只在 `setResourceDelegate` 中设置此参数。请用返回的 URL 加载主文档，仅替换子资源地址不会改变页面来源。
+
+相同 ID 和持久化 Profile 下的页面可复用同一来源的网站数据。不同信任范围的内容要使用不同 ID。ID 公开可见，不能用作访问凭证。无痕模式、存储配额和内核策略仍会影响数据留存。移除代理不会清除网站数据。
+
+Android、Windows 和 OHOS 使用虚拟 HTTPS，iOS、macOS 和 Linux 使用插件保留的协议。Linux 的固定来源使用 WebKitGTK 原生流传输，不监听 HTTP 端口。可在设置代理后查询 `controller.resourceCapabilities.usesLoopbackServer`，未配置前返回默认传输方式。Web 不支持此功能。
+
+在 `examples/platform` 下运行 `flutter run -d macos -t lib/local_app_example.dart`（按需替换设备），可重启应用检查访问次数，并在页面中检测 Worker、IndexedDB、OPFS、Web Locks、WASM、JSPI 和共享内存。
 
 ## 内联 HTML
 

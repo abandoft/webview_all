@@ -91,13 +91,48 @@ Set `WebViewResourceDelegate.requestTimeout` to change how long the WebView wait
 
 Android, iOS, macOS, Linux, and OHOS support files, bytes, and streams. Windows supports files and bytes; check `controller.resourceCapabilities.supportsStreaming` before returning an incremental stream. An unsupported stream logs a diagnostic and fails that resource without stopping the application. Web is unsupported: setting a delegate logs a diagnostic and `getResourceUri` returns `null`.
 
-Call `setResourceDelegate(null)` to remove the delegate. Resource URLs are owned by their controller and expire when it is closed; normal CORS, CSP, and media format restrictions still apply. Validate requests and return only files the application permits the page to read.
+Call `setResourceDelegate(null)` to remove the delegate. Each controller owns its own handler and stops serving resources when closed; normal CORS, CSP, and media format restrictions still apply. Validate requests and return only files the application permits the page to read.
 
-Linux uses a loopback HTTP server with a random access path to support WebKitGTK media loading. It listens only on the local machine and closes with the controller. Share resource URLs only with pages authorized to read those resources.
+By default, Linux uses a loopback HTTP server with a random access path to support WebKitGTK media loading. It listens only on the local machine and closes with the controller. Share resource URLs only with pages authorized to read those resources.
 
 With `loadHtmlString`, use the resource URL's root as `baseUrl` to keep the page and resources on the same origin.
 
 Android WebView cannot reliably ignore Range after an If-Range mismatch, and known-length resources cannot exceed 2,147,483,647 bytes. These cases log a diagnostic and return 501. Retry the former without Range or If-Range; larger content can use a stream without a declared length for sequential reads.
+
+## Stable origins for local pages
+
+Starting in 1.5.6, trusted offline apps can set `originId`. In this example
+`handleRequest` returns the entry HTML and the allowed subresources.
+
+```dart
+if (controller.resourceCapabilities.supportsStableResourceOrigin) {
+  await controller.setResourceDelegate(
+    WebViewResourceDelegate(originId: 'offline-ide', onRequest: handleRequest),
+  );
+  await controller.loadRequest(controller.getResourceUri('index.html')!);
+}
+```
+
+The default URL is random per controller. An ID must contain 1–48 lowercase ASCII
+letters, digits or internal hyphens. Invalid IDs throw `ArgumentError` and leave
+the previous delegate active. Only `setResourceDelegate` uses this option. Load
+the main document at the returned URL to give the page that origin. Changing a
+subresource URL alone leaves the page origin unchanged.
+
+Pages with the same ID and persistent profile can share website data. Assign
+different IDs to unrelated content. IDs are public and cannot authorize access.
+Private mode, quotas and engine policies still affect retention. Removing the
+delegate leaves website data intact.
+
+Android, Windows and OHOS use virtual HTTPS. Apple and Linux use a reserved
+scheme. On Linux, stable URLs use native WebKitGTK streams without an HTTP
+listener. Check `controller.resourceCapabilities.usesLoopbackServer` after
+installing the delegate. Before setup it describes the default transport.
+Web does not support application resource URLs.
+
+In `examples/platform`, run `flutter run -d macos -t lib/local_app_example.dart`
+with your native device ID. Reopen the app to check the visit count and test
+workers, IndexedDB, OPFS, Web Locks, Wasm, JSPI and shared memory in the page.
 
 ## Inline HTML
 

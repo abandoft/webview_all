@@ -98,7 +98,7 @@ registered schemes per process and requires registration before WebEngine starts
 other declarations are bounded to 16 per configuration. Failed registration does
 not stop ordinary page loading.
 
-Schemes are not marked secure/local and do not bypass CSP or CORS. Supply suitable
+Default declarations grant no explicit secure or local privileges. CSP and CORS still apply. Supply suitable
 response headers for cross-origin use; browser fetch restrictions still apply.
 Delegates remain per controller even when native registration belongs to an
 engine/context. Removing one delegate does not remove another page's handler.
@@ -109,6 +109,45 @@ Responses use the same bounded file/bytes/stream and range handling as applicati
 resources. Windows supports file and byte responses. Stream cancellation is
 forwarded when the page or delegate closes; release your own producer resources
 in response to cancellation.
+
+## Explicit secure scheme registration
+
+Starting in 1.5.6, Windows, Linux and OHOS can request secure registration for
+trusted content. In this example `handleRequest` must validate the host and
+path and serve only trusted application content.
+
+```dart
+const params = PlatformWebViewControllerCreationParams(
+  customSchemes: ['legacy'],
+  customSchemeConfigurations: [
+    WebViewCustomScheme(scheme: 'localapp', isSecure: true),
+  ],
+);
+final controller = WebViewController.fromPlatformCreationParams(params);
+final caps = await controller.getNetworkCapabilities();
+if (caps.supportsSecureCustomSchemes) {
+  final installed = await controller.setCustomSchemeDelegate(
+    WebViewResourceDelegate(onRequest: handleRequest),
+  );
+  if (installed) {
+    await controller.loadRequest(Uri.parse('localapp://assets/index.html'));
+  }
+}
+```
+
+Keep the security setting consistent across views sharing an engine or context.
+Legacy `customSchemes` use `isSecure: false`. Conflicting registrations are
+rejected. Sessions and profiles also accept `customSchemeConfigurations`. If
+initializing WebView2 explicitly, supply the same declarations to
+`WindowsWebViewController.ensureEnvironment`.
+
+On Android and Apple, requesting explicit secure registration makes delegate
+installation return `false`. Apple decides how it treats ordinary custom schemes.
+Linux custom schemes use native WebKitGTK streams without an HTTP listener.
+
+Verify `window.isSecureContext` and the required Web APIs in the actual page.
+Shared memory also depends on `crossOriginIsolated` and response policies.
+Registration preserves CORS and CSP enforcement.
 
 ## Site conditions and native actions
 

@@ -1,3 +1,12 @@
+## 1.5.6
+
+* Set a stable origin so local pages can reuse saved data when reopened.
+* Mark trusted custom schemes as secure on Windows, Linux and OHOS.
+* On Linux, stable resource URLs and custom schemes no longer need a listening port.
+* Check support for stable origins and secure schemes, and whether a local HTTP server is used.
+* Add an offline example for testing WebAssembly, workers and web storage.
+* Fix request and custom scheme delegates sometimes staying active after removal.
+
 ## 1.5.5
 
 * iOS: Fix WebViews failing when reusing an engine after a scene disconnects.

@@ -87,13 +87,42 @@ Windows 需要 `scheme://host/path` 格式，并复用进程已有环境，环�
 OHOS 每个进程最多注册 10 个协议，且必须在 WebEngine 启动前完成；其他配置最多声明 16 个。
 注册失败会打印说明，不会阻止普通网页加载。
 
-协议不会被标记为安全或本地协议，也不会绕过 CSP、CORS。跨域使用时提供合适的响应头，
+默认声明不会主动授予安全或本地协议权限。CSP 和 CORS 仍然生效。跨域使用时提供合适的响应头，
 浏览器 fetch 限制仍然生效。即使原生注册属于引擎或 context，代理仍按 controller 区分，
 移除某个页面的代理不会移除其他页面的处理器。不需要任意协议名时，优先使用
 `setResourceDelegate` / `getResourceUri` 提供的应用资源 URL，二者相互独立。
 
 响应复用应用资源的文件、字节、流和 Range 处理，Windows 仅支持文件及字节响应。
 页面或代理关闭时会传递流取消，应用应在收到取消后释放自己的数据生产资源。
+
+## 显式注册安全协议
+
+从 1.5.6 开始，可在 Windows、Linux 和 OHOS 上为可信内容请求安全协议注册。`handleRequest` 应校验请求的主机和路径，仅提供应用信任的内容。
+
+```dart
+const params = PlatformWebViewControllerCreationParams(
+  customSchemes: ['legacy'],
+  customSchemeConfigurations: [
+    WebViewCustomScheme(scheme: 'localapp', isSecure: true),
+  ],
+);
+final controller = WebViewController.fromPlatformCreationParams(params);
+final caps = await controller.getNetworkCapabilities();
+if (caps.supportsSecureCustomSchemes) {
+  final installed = await controller.setCustomSchemeDelegate(
+    WebViewResourceDelegate(onRequest: handleRequest),
+  );
+  if (installed) {
+    await controller.loadRequest(Uri.parse('localapp://assets/index.html'));
+  }
+}
+```
+
+同一引擎或上下文中的协议必须使用一致的安全配置，不能在其他控制器上悄悄改变。旧的 `customSchemes` 等同于 `isSecure: false`。冲突的声明会被拒绝。创建 Session 和 Profile 时也能传入 `customSchemeConfigurations`。Windows 如需提前初始化环境，请把相同配置传给 `WindowsWebViewController.ensureEnvironment`。
+
+Android 和 Apple 不提供显式安全注册，要求 `isSecure: true` 时代理安装会返回 `false`。Apple 上普通自定义协议的安全上下文行为由系统决定。Linux 的自定义协议使用 WebKitGTK 原生流，无需监听 HTTP 端口。
+
+注册成功后仍需在目标页面检查 `window.isSecureContext` 和实际 Web API。共享内存还需要检查 `crossOriginIsolated` 及有关响应头。注册不会绕过跨域限制或内容安全策略。
 
 ## 按站点生效的条件与原生动作
 
