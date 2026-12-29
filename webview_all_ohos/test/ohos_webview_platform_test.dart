@@ -523,27 +523,49 @@ void main() {
     expect(testWebView.settings.textZoom, 125);
   });
 
-  test('cookie manager encodes cookies before setting them', () async {
-    final TestCookieManager testCookieManager = TestCookieManager();
-    final OhosWebViewCookieManager cookieManager = OhosWebViewCookieManager(
-      const PlatformWebViewCookieManagerCreationParams(),
-      cookieManager: testCookieManager,
-    );
+  test(
+    'cookie manager preserves literal pairs on write and deletion',
+    () async {
+      final TestCookieManager testCookieManager = TestCookieManager();
+      final OhosWebViewCookieManager cookieManager = OhosWebViewCookieManager(
+        const PlatformWebViewCookieManagerCreationParams(),
+        cookieManager: testCookieManager,
+      );
 
-    await cookieManager.setCookie(
-      const WebViewCookie(
-        name: 'session_id',
-        value: 'abc=123',
-        domain: 'https://example.com',
-      ),
-    );
+      await cookieManager.setCookie(
+        const WebViewCookie(
+          name: 'session%26id',
+          value: 'a%2Bb+Ren%E9==',
+          domain: 'https://example.com',
+        ),
+      );
 
-    expect(testCookieManager.lastSetCookieUrl, 'https://example.com');
-    expect(
-      testCookieManager.lastSetCookieValue,
-      'session_id=abc%3D123; path=/',
-    );
-  });
+      expect(testCookieManager.lastSetCookieUrl, 'https://example.com');
+      expect(
+        testCookieManager.lastSetCookieValue,
+        'session%26id=a%2Bb+Ren%E9==; path=/',
+      );
+      await cookieManager.deleteCookie(
+        name: 'session%26id',
+        domain: 'example.com',
+      );
+      expect(
+        testCookieManager.lastSetCookieValue,
+        startsWith('session%26id=; path=/; expires='),
+      );
+
+      await cookieManager.deleteCookie(
+        name: 'id_é',
+        domain: 'https://example.com/account',
+        path: '/account',
+      );
+      expect(testCookieManager.lastSetCookieUrl, 'https://example.com/account');
+      expect(
+        testCookieManager.lastSetCookieValue,
+        'id_é=; path=/account; expires=Thu, 01 Jan 1970 00:00:00 GMT',
+      );
+    },
+  );
 
   test('cookie manager rejects invalid cookies before native calls', () async {
     final TestCookieManager testCookieManager = TestCookieManager();
@@ -552,6 +574,7 @@ void main() {
       cookieManager: testCookieManager,
     );
     const List<WebViewCookie> invalidCookies = <WebViewCookie>[
+      WebViewCookie(name: 'id', value: 'bad;value', domain: 'example.com'),
       WebViewCookie(name: 'bad name', value: 'value', domain: '', path: '/'),
       WebViewCookie(
         name: 'session',
@@ -586,7 +609,7 @@ void main() {
 
   test('cookie manager parses fetched cookies', () async {
     final TestCookieManager testCookieManager = TestCookieManager()
-      ..cookies = 'session=abc123; token=a=b; malformed';
+      ..cookies = 'session%26id=a%2Bb; latin=Ren%E9; malformed; =bad;token=a=b';
     final OhosWebViewCookieManager cookieManager = OhosWebViewCookieManager(
       const PlatformWebViewCookieManagerCreationParams(),
       cookieManager: testCookieManager,
@@ -596,13 +619,13 @@ void main() {
     final List<WebViewCookie> cookies = await cookieManager.getCookies(url);
 
     expect(testCookieManager.lastGetCookiesUrl, url.toString());
-    expect(cookies, hasLength(2));
-    expect(cookies[0].name, 'session');
-    expect(cookies[0].value, 'abc123');
+    expect(cookies.map((c) => (c.name, c.value)), [
+      ('session%26id', 'a%2Bb'),
+      ('latin', 'Ren%E9'),
+      ('token', 'a=b'),
+    ]);
     expect(cookies[0].domain, url.host);
     expect(cookies[0].path, '/');
-    expect(cookies[1].name, 'token');
-    expect(cookies[1].value, 'a=b');
   });
 
   test(

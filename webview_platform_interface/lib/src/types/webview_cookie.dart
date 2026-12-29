@@ -50,16 +50,14 @@ class WebViewCookie {
     this.isSession,
   });
 
-  /// The cookie-name of the cookie.
-  ///
-  /// Its value should match "cookie-name" in RFC6265bis:
-  /// https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-rfc6265bis-02#section-4.1.1
+  /// The exact stored name. Writes require a non-empty HTTP token.
+  /// For example, `id%26x` and `id&x` identify different cookies.
   final String name;
 
-  /// The cookie-value of the cookie.
+  /// The stored value, including any percent escapes or surrounding quotes.
   ///
-  /// Its value should match "cookie-value" in RFC6265bis:
-  /// https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-rfc6265bis-02#section-4.1.1
+  /// Writes must follow [RFC 6265 section 4.1.1](https://www.rfc-editor.org/rfc/rfc6265#section-4.1.1).
+  /// Apply any application-specific encoding before setting the cookie.
   final String value;
 
   /// The domain-value of the cookie.
@@ -84,12 +82,32 @@ class WebViewCookie {
   /// Read-only metadata; null when the platform cannot report it.
   final bool? isSession;
 
+  // RFC 6265 section 4.1.1: HTTP token and cookie-octet, respectively.
+  static final _invalidName = RegExp(r"[^!#$%&'*+.^_`|~0-9A-Za-z-]");
+  static final _invalidValue = RegExp(r'[^\x21-\x7E]|[",;\\]');
+
   /// Checks cookie syntax before sending attributes to an engine.
   void validate({bool allowEmptyDomain = false}) {
-    if (name.isEmpty ||
-        RegExp(r'[\x00-\x20\x7F()<>@,;:\\"/\[\]?={}]+').hasMatch(name)) {
+    if (name.isEmpty || _invalidName.hasMatch(name)) {
       throw ArgumentError.value(name, 'cookie.name', 'Invalid cookie name.');
     }
+    // Quotes may enclose the entire value. Retain them when serializing.
+    final quoted =
+        value.length >= 2 && value.startsWith('"') && value.endsWith('"');
+    if (_invalidValue.hasMatch(
+      quoted ? value.substring(1, value.length - 1) : value,
+    )) {
+      throw ArgumentError(
+        'Invalid cookie value. Expected an RFC 6265 cookie-value.',
+      );
+    }
+    _validateScope(allowEmptyDomain: allowEmptyDomain);
+    if (sameSite == WebViewCookieSameSite.none && isSecure != true) {
+      throw ArgumentError('SameSite=None requires isSecure: true.');
+    }
+  }
+
+  void _validateScope({required bool allowEmptyDomain}) {
     if (RegExp(r'[\x00-\x20\x7F;/]').hasMatch(domain)) {
       throw ArgumentError.value(domain, 'cookie.domain');
     }
@@ -99,9 +117,6 @@ class WebViewCookie {
     if ((!allowEmptyDomain && domain.isEmpty) ||
         (path.isNotEmpty && !path.startsWith('/'))) {
       throw ArgumentError('Invalid cookie domain or path.');
-    }
-    if (sameSite == WebViewCookieSameSite.none && isSecure != true) {
-      throw ArgumentError('SameSite=None requires isSecure: true.');
     }
   }
 
@@ -141,15 +156,22 @@ class WebViewCookie {
     );
   }
 
-  /// Serializes attributes for stores using the Set-Cookie format.
-  /// Values retain the encoding used by the Android and OHOS implementations.
+  /// Serializes a validated Set-Cookie header with the literal name and value.
+  ///
+  /// [encodeName] is ignored. Supply the exact stored name.
   String toSetCookieHeader({
     bool includeDomain = true,
-    bool encodeName = true,
+    // webview_all_web 1.5.6 passes this argument and can resolve this interface.
+    @Deprecated('Cookie names are written verbatim. Omit this argument.')
+    bool encodeName = false,
   }) {
     validate(allowEmptyDomain: !includeDomain);
+    return _serializeHeader(includeDomain: includeDomain);
+  }
+
+  String _serializeHeader({required bool includeDomain}) {
     final buffer = StringBuffer(
-      '${encodeName ? Uri.encodeComponent(name) : name}=${Uri.encodeComponent(value)}; path=${path.isEmpty ? '/' : path}',
+      '$name=$value; path=${path.isEmpty ? '/' : path}',
     );
     if (includeDomain) buffer.write('; domain=$domain');
     if (expires case final instant?) {
@@ -183,5 +205,48 @@ class WebViewCookie {
   @override
   String toString() {
     return 'WebViewCookie{name: $name, value: $value, domain: $domain, path: $path}';
+  }
+}
+
+/// Helpers for platform cookie stores.
+extension WebViewCookieStore on WebViewCookie {
+  /// Serializes a write for Android and OHOS stores that also take a URL.
+  String toUrlStoreHeader() {
+    final normalized = forUrlStore;
+    normalized.validate();
+    return normalized._serializeHeader(
+      includeDomain:
+          identical(normalized, this) &&
+          !(name.startsWith('__Host-') && !domain.startsWith('.')),
+    );
+  }
+
+  // Engines accept more names than HTTP tokens. Reject delimiters, controls
+  // and surrounding spaces that could change the identity during parsing.
+  static final _invalidStoredName = RegExp(r'^ | $|[\x00-\x1F\x7F-\x9F;=]');
+
+  /// Checks only the stored identity, independently of the write rules.
+  void validateForDeletion({bool allowEmptyDomain = false}) {
+    if (name.isEmpty || _invalidStoredName.hasMatch(name)) {
+      throw ArgumentError.value(name, 'cookie.name', 'Invalid cookie name.');
+    }
+    _validateScope(allowEmptyDomain: allowEmptyDomain);
+  }
+
+  /// Expires just this identity. Only a leading dot denotes a domain cookie.
+  String toExpiredCookieHeader({bool allowEmptyDomain = false}) {
+    validateForDeletion(allowEmptyDomain: allowEmptyDomain);
+    return WebViewCookie(
+      name: name,
+      value: '',
+      domain: domain,
+      path: path,
+      expires: DateTime.utc(1970),
+      isSecure:
+          name.startsWith('__Secure-') ||
+          name.startsWith('__Host-') ||
+          name.startsWith('__Http-'),
+      isHttpOnly: name.startsWith('__Http-') || name.startsWith('__Host-Http-'),
+    )._serializeHeader(includeDomain: domain.startsWith('.'));
   }
 }

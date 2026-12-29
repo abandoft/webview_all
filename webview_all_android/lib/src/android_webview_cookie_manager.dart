@@ -64,25 +64,14 @@ class AndroidWebViewCookieManager extends PlatformWebViewCookieManager {
     required String domain,
     String path = '/',
   }) async {
-    final expired = WebViewCookie(
+    final cookie = WebViewCookie(
       name: name,
       value: '',
       domain: domain,
       path: path,
-      expires: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
-      isSecure:
-          name.startsWith('__Secure-') ||
-              name.startsWith('__Host-') ||
-              name.startsWith('__Http-')
-          ? true
-          : null,
-      isHttpOnly: name.startsWith('__Http-') || name.startsWith('__Host-Http-')
-          ? true
-          : null,
     );
-    // Canonical domains retain the leading dot for domain cookies. Omitting
-    // Domain expires only the host cookie; never also expire its domain peer.
-    await _writeCookie(expired, includeDomain: domain.startsWith('.'));
+    final header = cookie.forUrlStore.toExpiredCookieHeader();
+    await _cookieManager.setCookie(cookie.url.toString(), header);
     return true;
   }
 
@@ -107,19 +96,9 @@ class AndroidWebViewCookieManager extends PlatformWebViewCookieManager {
   }
 
   @override
-  Future<void> setCookie(WebViewCookie cookie) => _writeCookie(cookie);
-
-  Future<void> _writeCookie(WebViewCookie cookie, {bool? includeDomain}) {
-    final normalized = cookie.forUrlStore;
-    normalized.validate();
-    final value = normalized.toSetCookieHeader(
-      includeDomain:
-          includeDomain ??
-          (identical(normalized, cookie) &&
-              !(normalized.name.startsWith('__Host-') &&
-                  !normalized.domain.startsWith('.'))),
-    );
-    return _cookieManager.setCookie(cookie.url.toString(), value);
+  Future<void> setCookie(WebViewCookie cookie) {
+    final header = cookie.toUrlStoreHeader();
+    return _cookieManager.setCookie(cookie.url.toString(), header);
   }
 
   /// Sets whether the WebView should allow third party cookies to be set.
@@ -151,36 +130,16 @@ class AndroidWebViewCookieManager extends PlatformWebViewCookieManager {
         );
       }
     }
-    final String? cookies = await _cookieManager.getCookies(url.toString());
-    if (cookies == null || cookies.isEmpty) {
-      return [];
-    }
-
-    final webViewCookies = <WebViewCookie>[];
-    for (final String rawCookie in cookies.split(';')) {
-      final String cookie = rawCookie.trim();
-      final int separatorIndex = cookie.indexOf('=');
-      if (separatorIndex <= 0) {
-        continue;
-      }
-      webViewCookies.add(
-        WebViewCookie(
-          name: _decodeCookieComponent(cookie.substring(0, separatorIndex)),
-          value: _decodeCookieComponent(cookie.substring(separatorIndex + 1)),
-          domain: url.host,
-          path: '/',
-        ),
-      );
-    }
-
-    return webViewCookies;
+    return parseCookieHeader(
+      await _cookieManager.getCookies(url.toString()),
+      url,
+    );
   }
 
   WebViewCookie? _parseInfo(String value, Uri url) {
     final fields = value.split(';');
-    final first = fields.first.trim();
-    final equal = first.indexOf('=');
-    if (equal <= 0) return null;
+    final pair = parseCookiePair(fields.first);
+    if (pair == null) return null;
     final attributes = <String, String>{};
     for (final field in fields.skip(1)) {
       final split = field.indexOf('=');
@@ -224,8 +183,8 @@ class AndroidWebViewCookieManager extends PlatformWebViewCookieManager {
       _ => null,
     };
     return WebViewCookie(
-      name: _decodeCookieComponent(first.substring(0, equal)),
-      value: _decodeCookieComponent(first.substring(equal + 1)),
+      name: pair.name,
+      value: pair.value,
       domain: attributes['domain'] ?? url.host,
       path: attributes['path'] ?? '/',
       expires: expires,
@@ -236,13 +195,5 @@ class AndroidWebViewCookieManager extends PlatformWebViewCookieManager {
           !attributes.containsKey('expires') &&
           !attributes.containsKey('max-age'),
     );
-  }
-
-  String _decodeCookieComponent(String value) {
-    try {
-      return Uri.decodeComponent(value);
-    } on ArgumentError {
-      return value;
-    }
   }
 }

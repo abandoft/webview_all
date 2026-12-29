@@ -13,14 +13,6 @@ class WebWebViewCookieManagerCreationParams
 }
 
 class WebWebViewCookieManager extends PlatformWebViewCookieManager {
-  String _decodeCookieValue(String value) {
-    try {
-      return Uri.decodeComponent(value);
-    } on ArgumentError {
-      return value;
-    }
-  }
-
   @override
   Future<WebViewCookieCapabilities>
   getCapabilities() async => const WebViewCookieCapabilities(
@@ -35,16 +27,6 @@ class WebWebViewCookieManager extends PlatformWebViewCookieManager {
     required String domain,
     String path = '/',
   }) async {
-    final cookie = WebViewCookie(
-      name: name,
-      value: '',
-      domain: domain,
-      path: path,
-      expires: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
-      isSecure: name.startsWith('__Secure-') || name.startsWith('__Host-')
-          ? true
-          : null,
-    );
     if (domain.isNotEmpty &&
         !_domainMatchesHost(domain, _currentDocumentUri.host)) {
       debugPrint(
@@ -66,11 +48,12 @@ class WebWebViewCookieManager extends PlatformWebViewCookieManager {
       );
       return false;
     }
-    cookie.validate(allowEmptyDomain: true);
-    web.document.cookie = cookie.toSetCookieHeader(
-      encodeName: false,
-      includeDomain: domain.startsWith('.'),
-    );
+    web.document.cookie = WebViewCookie(
+      name: name,
+      value: '',
+      domain: domain,
+      path: path,
+    ).toExpiredCookieHeader(allowEmptyDomain: true);
     return true;
   }
 
@@ -87,24 +70,14 @@ class WebWebViewCookieManager extends PlatformWebViewCookieManager {
 
   @override
   Future<bool> clearCookies() async {
-    final List<String> visibleCookies = _visibleCookieTokens();
-    if (visibleCookies.isEmpty) {
+    final names = _visibleCookieNames();
+    if (names.isEmpty) {
       return false;
     }
-    final Set<String> cookieNames = visibleCookies
-        .map((String cookie) {
-          final int separatorIndex = cookie.indexOf('=');
-          return separatorIndex < 0
-              ? cookie
-              : cookie.substring(0, separatorIndex);
-        })
-        .where((String name) => name.isNotEmpty)
-        .toSet();
-
     final Uri currentUri = _currentDocumentUri;
     final Set<String> paths = _cookiePathCandidates(currentUri.path);
     final Set<String> domains = _cookieDomainCandidates(currentUri.host);
-    for (final String name in cookieNames) {
+    for (final String name in names.toSet()) {
       for (final String path in paths) {
         _expireCookie(name, path: path);
         for (final String domain in domains) {
@@ -113,7 +86,7 @@ class WebWebViewCookieManager extends PlatformWebViewCookieManager {
       }
     }
 
-    return _visibleCookieTokens().length < visibleCookies.length;
+    return _visibleCookieNames().length < names.length;
   }
 
   @override
@@ -126,13 +99,6 @@ class WebWebViewCookieManager extends PlatformWebViewCookieManager {
       return;
     }
 
-    if (cookie.path.isNotEmpty && !cookie.path.startsWith('/')) {
-      throw ArgumentError.value(
-        cookie.path,
-        'cookie.path',
-        'Cookie path must start with "/".',
-      );
-    }
     if (cookie.domain.isNotEmpty &&
         !_domainMatchesHost(cookie.domain, _currentDocumentUri.host)) {
       throw ArgumentError.value(
@@ -143,7 +109,6 @@ class WebWebViewCookieManager extends PlatformWebViewCookieManager {
     }
 
     web.document.cookie = cookie.toSetCookieHeader(
-      encodeName: false,
       includeDomain:
           cookie.domain.isNotEmpty &&
           !(cookie.name.startsWith('__Host-') &&
@@ -166,44 +131,17 @@ class WebWebViewCookieManager extends PlatformWebViewCookieManager {
       return <WebViewCookie>[];
     }
 
-    final String cookieString = web.document.cookie;
-    if (cookieString.isEmpty) {
-      return <WebViewCookie>[];
-    }
-
-    return cookieString
-        .split(';')
-        .map((String cookie) => cookie.trim())
-        .where((String cookie) => cookie.isNotEmpty)
-        .map((String cookie) {
-          final int splitIndex = cookie.indexOf('=');
-          if (splitIndex == -1) {
-            return WebViewCookie(
-              name: cookie,
-              value: '',
-              domain: currentUri.host,
-              path: '/',
-            );
-          }
-          return WebViewCookie(
-            name: cookie.substring(0, splitIndex),
-            value: _decodeCookieValue(cookie.substring(splitIndex + 1)),
-            domain: currentUri.host,
-            path: '/',
-          );
-        })
-        .toList();
+    return parseCookieHeader(web.document.cookie, currentUri);
   }
 
   Uri get _currentDocumentUri => Uri.parse(web.window.location.href);
 
-  List<String> _visibleCookieTokens() {
-    return web.document.cookie
-        .split(';')
-        .map((String cookie) => cookie.trim())
-        .where((String cookie) => cookie.isNotEmpty)
-        .toList(growable: false);
-  }
+  // Browsers can expose a nameless cookie as a bare value. Keep duplicates
+  // when counting removals because a name can occur at several paths.
+  List<String> _visibleCookieNames() => [
+    for (final field in web.document.cookie.split(';'))
+      if (field.isNotEmpty) parseCookiePair(field)?.name ?? '',
+  ];
 
   Set<String> _cookiePathCandidates(String currentPath) {
     final String path = currentPath.isEmpty ? '/' : currentPath;
@@ -233,8 +171,10 @@ class WebWebViewCookieManager extends PlatformWebViewCookieManager {
   }
 
   void _expireCookie(String name, {required String path, String? domain}) {
+    // Browsers ignore a cookie assignment if both name and value are empty.
+    final pair = name.isEmpty ? '=deleted' : '$name=';
     final StringBuffer cookie = StringBuffer(
-      '$name=; expires=Thu, 01 Jan 1970 00:00:00 GMT; max-age=0; path=$path',
+      '$pair; expires=Thu, 01 Jan 1970 00:00:00 GMT; max-age=0; path=$path',
     );
     if (domain != null) {
       cookie.write('; domain=$domain');

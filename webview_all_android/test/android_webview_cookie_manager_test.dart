@@ -115,7 +115,7 @@ void main() {
     expect(cookies[0].isSession, true);
     expect(cookies[1].expires, DateTime.utc(2037, 10, 21, 7, 28));
     expect(cookies[1].isSession, false);
-    expect(cookies[2].value, 'a;b=c');
+    expect(cookies[2].value, 'a%3Bb%3Dc');
     expect(
       (await manager.getCapabilities()).readableAttributes,
       contains(WebViewCookieAttribute.httpOnly),
@@ -209,7 +209,7 @@ void main() {
       verify(
         mockCookieManager.setCookie(
           'https://flutter.dev/',
-          'foo%26=bar%40; path=/; domain=flutter.dev',
+          'foo&=bar@; path=/; domain=flutter.dev',
         ),
       );
     },
@@ -331,29 +331,124 @@ void main() {
     verify(mockCookieManager.getCookies('https://flutter.dev')).called(1);
   });
 
-  test('getCookies preserves equals signs and decodes components', () async {
-    final MockCookieManager mockCookieManager = MockCookieManager();
-    when(mockCookieManager.getCookies('https://flutter.dev')).thenAnswer(
-      (_) => Future<String>.value(
-        'token=abc=def; encoded%26name=a%20b%3Dc%3Bd; malformed=%E0%A4%A',
+  for (final metadata in [true, false]) {
+    test(
+      'preserves stored cookie pairs with GET_COOKIE_INFO=$metadata',
+      () async {
+        const pairs = [
+          ('id%26x', 'a%2Bb'),
+          ('id&x', 'a+b'),
+          ('latin', 'Ren%E9'),
+          ('id%FF', 'abc=def=='),
+          ('malformed', '%E0%A4%A'),
+          ('empty', ''),
+          ('empty', '%252B'),
+        ];
+        final fields = [for (final (name, value) in pairs) '$name=$value'];
+        final native = MockCookieManager();
+        when(native.supportsCookieInfo()).thenAnswer((_) async => metadata);
+        when(native.getCookieInfo(any)).thenAnswer(
+          (_) async => [
+            for (final field in fields) '$field; Path=/account; HttpOnly',
+          ],
+        );
+        when(native.getCookies(any)).thenAnswer((_) async => fields.join('; '));
+        final manager = AndroidWebViewCookieManager(
+          const PlatformWebViewCookieManagerCreationParams(),
+          cookieManager: native,
+        );
+
+        final cookies = await manager.getCookies(
+          Uri.parse('https://example.test/account'),
+        );
+        expect(cookies.map((c) => (c.name, c.value)), pairs);
+        expect(cookies[2].isHttpOnly, metadata ? true : null);
+        expect(cookies[2].path, metadata ? '/account' : '/');
+        if (metadata) {
+          verifyNever(native.getCookies(any));
+        } else {
+          verifyNever(native.getCookieInfo(any));
+        }
+      },
+    );
+  }
+
+  test('writes back and expires the exact stored cookie name', () async {
+    final native = MockCookieManager();
+    when(native.supportsCookieInfo()).thenAnswer((_) async => true);
+    when(native.getCookieInfo(any)).thenAnswer(
+      (_) async => [
+        'id%26x=a%2Bb+Ren%E9==; Domain=.example.test; Path=/; HttpOnly',
+      ],
+    );
+    final manager = AndroidWebViewCookieManager(
+      const PlatformWebViewCookieManagerCreationParams(),
+      cookieManager: native,
+    );
+    final cookie = (await manager.getCookies(
+      Uri.parse('https://example.test/'),
+    )).single;
+    await manager.setCookie(cookie);
+    await manager.deleteCookie(
+      name: cookie.name,
+      domain: cookie.domain,
+      path: cookie.path,
+    );
+    final headers = verify(
+      native.setCookie('https://example.test/', captureAny),
+    ).captured;
+    expect(
+      headers.first,
+      'id%26x=a%2Bb+Ren%E9==; path=/; domain=.example.test; HttpOnly',
+    );
+    expect(
+      headers.last,
+      startsWith('id%26x=; path=/; domain=.example.test; expires='),
+    );
+  });
+
+  test('expires a stored name without relaxing native writes', () async {
+    final native = MockCookieManager();
+    final manager = AndroidWebViewCookieManager(
+      const PlatformWebViewCookieManagerCreationParams(),
+      cookieManager: native,
+    );
+    const cookie = WebViewCookie(
+      name: 'id_中',
+      value: 'ok',
+      domain: 'example.test',
+    );
+    expect(() => manager.setCookie(cookie), throwsArgumentError);
+    await expectLater(
+      manager.deleteCookie(name: 'id;other', domain: cookie.domain),
+      throwsArgumentError,
+    );
+    verifyNever(native.setCookie(any, any));
+    await manager.deleteCookie(name: cookie.name, domain: cookie.domain);
+    verify(
+      native.setCookie(
+        'https://example.test/',
+        'id_中=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT',
       ),
     );
-    final AndroidWebViewCookieManager
-    cookieManager = AndroidWebViewCookieManager(
-      AndroidWebViewCookieManagerCreationParams.fromPlatformWebViewCookieManagerCreationParams(
-        const PlatformWebViewCookieManagerCreationParams(),
+  });
+
+  test('rejects invalid values before calling the native store', () {
+    final native = MockCookieManager();
+    final manager = AndroidWebViewCookieManager(
+      const PlatformWebViewCookieManagerCreationParams(),
+      cookieManager: native,
+    );
+    expect(
+      () => manager.setCookie(
+        const WebViewCookie(
+          name: 'id',
+          value: 'value; Secure',
+          domain: 'example.test',
+        ),
       ),
-      cookieManager: mockCookieManager,
+      throwsArgumentError,
     );
-
-    final List<WebViewCookie> cookies = await cookieManager.getCookies(
-      Uri.parse('https://flutter.dev'),
-    );
-
-    expect(cookies, hasLength(3));
-    expect(cookies[0].value, 'abc=def');
-    expect(cookies[1].name, 'encoded&name');
-    expect(cookies[1].value, 'a b=c;d');
-    expect(cookies[2].value, '%E0%A4%A');
+    verifyNever(native.setCookie(any, any));
   });
 }

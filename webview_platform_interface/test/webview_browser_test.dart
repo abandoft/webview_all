@@ -13,6 +13,9 @@ class _Controller extends PlatformWebViewController {
 class _Cookies extends PlatformWebViewCookieManager {
   _Cookies()
     : super.implementation(const PlatformWebViewCookieManagerCreationParams());
+
+  List<WebViewCookie> readHeader(String header) =>
+      parseCookieHeader(header, Uri.parse('https://example.test/'));
 }
 
 class _LifecycleController extends _Controller {
@@ -341,16 +344,154 @@ void main() {
     );
   });
 
-  test('cookie values are encoded without injecting header attributes', () {
+  test('cookie parsing trims only HTTP whitespace around fields', () {
+    const raw = '\u00a0value\u00a0';
+    final cookies = _Cookies().readHeader(
+      ' id \t=\t$raw \t; \u00a0id=a%2Bb==; id=',
+    );
+    expect(cookies.map((c) => (c.name, c.value)), [
+      ('id', raw),
+      ('\u00a0id', 'a%2Bb=='),
+      ('id', ''),
+    ]);
+    expect(cookies.first.validate, throwsArgumentError);
+  });
+
+  test('cookie headers preserve literal tokens, escapes and quotes', () {
+    const name = r"id%26&!#$'*+-.^_`|~";
+    for (final value in [
+      '',
+      'a+b',
+      'a%2Bb',
+      'Ren%E9',
+      '%ZZ%',
+      '%252B',
+      'abc/def==',
+      'a%3Bb%3Dc',
+      '""',
+      '"a=b%2Bc"',
+      'foo@bar',
+    ]) {
+      final cookie = WebViewCookie(
+        name: name,
+        value: value,
+        domain: 'example.test',
+      );
+      expect(
+        cookie.toSetCookieHeader(),
+        '$name=$value; path=/; domain=example.test',
+      );
+    }
+  });
+
+  test('the deprecated encodeName argument never changes a cookie', () {
     const cookie = WebViewCookie(
-      name: 'session',
-      value: 'v; Secure\r\nnext',
+      name: 'id%26x',
+      value: 'a%2Bb+',
       domain: 'example.test',
     );
-    expect(
-      cookie.toSetCookieHeader(),
-      'session=v%3B%20Secure%0D%0Anext; path=/; domain=example.test',
-    );
+    for (final flag in [false, true]) {
+      expect(
+        // ignore: deprecated_member_use_from_same_package
+        cookie.toSetCookieHeader(encodeName: flag),
+        'id%26x=a%2Bb+; path=/; domain=example.test',
+      );
+    }
+  });
+
+  test('invalid cookie names and values fail before header serialization', () {
+    for (final name in ['', 'a=b', 'a b', 'a;b', 'a\r\nb', 'é', 'a@b']) {
+      final cookie = WebViewCookie(
+        name: name,
+        value: '',
+        domain: 'example.test',
+      );
+      expect(cookie.toSetCookieHeader, throwsArgumentError, reason: name);
+    }
+    for (final value in [
+      'v; Secure',
+      'v\r\nnext',
+      'v\n',
+      'v\t',
+      'v\x00',
+      'v\x7f',
+      'a b',
+      'a,b',
+      r'a\b',
+      'René',
+      '"',
+      'a"b',
+      '"a;b"',
+      '"a b"',
+    ]) {
+      final cookie = WebViewCookie(
+        name: 'id',
+        value: value,
+        domain: 'example.test',
+      );
+      expect(cookie.validate, throwsArgumentError, reason: value);
+      expect(cookie.toSetCookieHeader, throwsArgumentError, reason: value);
+    }
+  });
+
+  test('expiration uses only the exact stored identity', () {
+    for (final name in ['id_中', 'id_é', 'a@b', 'a b', '\u00a0id%26x']) {
+      final cookie = WebViewCookie(
+        name: name,
+        value: 'ignored; value',
+        domain: '.example.test',
+        path: '/account',
+        expires: DateTime.utc(2037),
+        isSecure: true,
+        isHttpOnly: true,
+        sameSite: WebViewCookieSameSite.strict,
+      );
+      expect(
+        cookie.toExpiredCookieHeader(),
+        '$name=; path=/account; domain=.example.test; expires=Thu, 01 Jan 1970 00:00:00 GMT',
+      );
+      expect(cookie.toSetCookieHeader, throwsArgumentError);
+      expect(cookie.toUrlStoreHeader, throwsArgumentError);
+    }
+  });
+
+  test('deletion rejects ambiguous names and invalid scopes', () {
+    for (final name in [
+      '',
+      ' id',
+      'id ',
+      'a=b',
+      'a;b',
+      'a\tb',
+      'a\r\nb',
+      'a\x00b',
+      'a\x7fb',
+      'a\x85b',
+    ]) {
+      final cookie = WebViewCookie(
+        name: name,
+        value: '',
+        domain: 'example.test',
+      );
+      expect(cookie.validateForDeletion, throwsArgumentError, reason: name);
+      expect(cookie.toExpiredCookieHeader, throwsArgumentError, reason: name);
+    }
+    for (final (domain, path) in [
+      ('', '/'),
+      ('example.test; Secure', '/'),
+      ('example.test', 'relative'),
+      ('example.test', '/; HttpOnly'),
+      ('example.test', '/\r\n'),
+    ]) {
+      final cookie = WebViewCookie(
+        name: 'id',
+        value: '',
+        domain: domain,
+        path: path,
+      );
+      expect(cookie.validateForDeletion, throwsArgumentError);
+      expect(cookie.toExpiredCookieHeader, throwsArgumentError);
+    }
   });
 
   test('cookie attributes serialize with a UTC expiry and explicit security', () {
@@ -366,7 +507,7 @@ void main() {
     );
     expect(
       cookie.toSetCookieHeader(),
-      'session=a%3Db%26c; path=/login; domain=.example.test; expires=Wed, 02 Jan 2030 03:04:05 GMT; Secure; HttpOnly; SameSite=none',
+      'session=a=b&c; path=/login; domain=.example.test; expires=Wed, 02 Jan 2030 03:04:05 GMT; Secure; HttpOnly; SameSite=none',
     );
     expect(cookie.url.toString(), 'https://example.test/login');
   });

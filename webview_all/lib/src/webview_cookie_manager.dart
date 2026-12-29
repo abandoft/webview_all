@@ -34,6 +34,10 @@ class WebViewCookieManager {
 
   /// Deletes a cookie by its stored name, domain and path.
   ///
+  /// Use the exact name, including any literal percent escapes.
+  /// Stored names such as `id_中` and `a@b` can be deleted even though
+  /// [setCookie] rejects them.
+  ///
   /// Returns true when the operation completes, including when no cookie
   /// existed, or false when unsupported. URL-only read APIs cannot recover
   /// the stored domain/path; keep the identity used when creating the cookie.
@@ -100,11 +104,18 @@ class WebViewCookieManager {
 
   /// Sets a cookie in this manager's store.
   ///
+  /// The plugin passes the name and value through without URL encoding.
+  /// Invalid cookie syntax throws [ArgumentError]. Encode application data
+  /// before calling this method if required by the site.
+  ///
   /// Optional security and expiry attributes follow the platform store policy.
   /// Inspect [getCapabilities] before depending on metadata returned by reads.
   Future<void> setCookie(WebViewCookie cookie) => platform.setCookie(cookie);
 
   /// Gets cookies visible for [domain] from this manager's store.
+  ///
+  /// Names and values retain any percent escapes present in the store.
+  /// For example, `a%2Bb` and `a+b` are distinct values.
   ///
   /// Each platform can have different url requirements. Please check individual
   /// platform implementation for details.

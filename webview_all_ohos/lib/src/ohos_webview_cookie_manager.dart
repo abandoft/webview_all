@@ -49,25 +49,14 @@ class OhosWebViewCookieManager extends PlatformWebViewCookieManager {
     required String domain,
     String path = '/',
   }) async {
-    final expired = WebViewCookie(
+    final cookie = WebViewCookie(
       name: name,
       value: '',
       domain: domain,
       path: path,
-      expires: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
-      isSecure:
-          name.startsWith('__Secure-') ||
-              name.startsWith('__Host-') ||
-              name.startsWith('__Http-')
-          ? true
-          : null,
-      isHttpOnly: name.startsWith('__Http-') || name.startsWith('__Host-Http-')
-          ? true
-          : null,
     );
-    // Canonical domains retain the leading dot for domain cookies. Omitting
-    // Domain expires only the host cookie; never also expire its domain peer.
-    await _writeCookie(expired, includeDomain: domain.startsWith('.'));
+    final header = cookie.forUrlStore.toExpiredCookieHeader();
+    await _writeCookie(cookie.url.toString(), header);
     return true;
   }
 
@@ -97,27 +86,16 @@ class OhosWebViewCookieManager extends PlatformWebViewCookieManager {
   }
 
   @override
-  Future<void> setCookie(WebViewCookie cookie) => _writeCookie(cookie);
+  Future<void> setCookie(WebViewCookie cookie) {
+    final header = cookie.toUrlStoreHeader();
+    return _writeCookie(cookie.url.toString(), header);
+  }
 
-  Future<void> _writeCookie(WebViewCookie cookie, {bool? includeDomain}) {
-    final normalized = cookie.forUrlStore;
-    normalized.validate();
-    final value = normalized.toSetCookieHeader(
-      includeDomain:
-          includeDomain ??
-          (identical(normalized, cookie) &&
-              !(normalized.name.startsWith('__Host-') &&
-                  !normalized.domain.startsWith('.'))),
-    );
+  Future<void> _writeCookie(String url, String header) {
     if (_incognito) {
-      return CookieManagerHostApi().setCookie(
-        0,
-        cookie.url.toString(),
-        value,
-        incognito: true,
-      );
+      return CookieManagerHostApi().setCookie(0, url, header, incognito: true);
     }
-    return _cookieManager.setCookie(cookie.url.toString(), value);
+    return _cookieManager.setCookie(url, header);
   }
 
   @override
@@ -125,44 +103,7 @@ class OhosWebViewCookieManager extends PlatformWebViewCookieManager {
     final String cookies = await (_incognito
         ? CookieManagerHostApi().getCookies(0, url.toString(), incognito: true)
         : _cookieManager.getCookies(url.toString()));
-    if (cookies.isEmpty) {
-      return <WebViewCookie>[];
-    }
-
-    final List<WebViewCookie> webViewCookies = <WebViewCookie>[];
-    for (final String cookie in cookies.split(';')) {
-      final String trimmedCookie = cookie.trim();
-      if (trimmedCookie.isEmpty) {
-        continue;
-      }
-
-      final int separatorIndex = trimmedCookie.indexOf('=');
-      if (separatorIndex <= 0) {
-        continue;
-      }
-
-      webViewCookies.add(
-        WebViewCookie(
-          name: _decodeCookieComponent(
-            trimmedCookie.substring(0, separatorIndex),
-          ),
-          value: _decodeCookieComponent(
-            trimmedCookie.substring(separatorIndex + 1),
-          ),
-          domain: url.host,
-          path: '/',
-        ),
-      );
-    }
-    return webViewCookies;
-  }
-
-  String _decodeCookieComponent(String value) {
-    try {
-      return Uri.decodeComponent(value);
-    } on ArgumentError {
-      return value;
-    }
+    return parseCookieHeader(cookies, url);
   }
 
   /// Sets whether the WebView should allow third party cookies to be set.

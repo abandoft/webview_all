@@ -16,7 +16,7 @@ void main() {
     test(
       'deletes a known host-only cookie without changing its domain scope',
       () async {
-        final name = 'host_delete_${DateTime.now().microsecondsSinceEpoch}';
+        final name = 'host%26delete_${DateTime.now().microsecondsSinceEpoch}';
         await manager.setCookie(
           WebViewCookie(name: name, value: 'host', domain: '', path: '/'),
         );
@@ -40,28 +40,83 @@ void main() {
     );
 
     test(
-      'sets and reads visible cookies for the current browser origin',
+      'preserves literal browser cookies when reading and writing',
       () async {
-        final String name =
-            'webview_all_test_${DateTime.now().microsecondsSinceEpoch}';
+        final suffix = DateTime.now().microsecondsSinceEpoch;
+        final name = 'test%26$suffix';
+        final other = 'test&$suffix';
+        const value = 'a%2Bb+c%3Bd==';
+        addTearDown(() {
+          for (final key in [name, other]) {
+            web.document.cookie = '$key=; max-age=0; path=/';
+          }
+        });
 
+        web.document.cookie = '$other=Ren%E9; path=/';
         await manager.setCookie(
-          WebViewCookie(name: name, value: 'a b=c;d', domain: '', path: '/'),
+          WebViewCookie(name: name, value: value, domain: ''),
         );
+        expect(web.document.cookie.split('; '), contains('$name=$value'));
 
-        final List<WebViewCookie> cookies = await manager.getCookies(
-          Uri.parse(web.window.location.href),
-        );
-        final WebViewCookie cookie = cookies.singleWhere(
-          (WebViewCookie cookie) => cookie.name == name,
-        );
+        final url = Uri.parse(web.window.location.href);
+        final cookies = await manager.getCookies(url);
+        expect(cookies.singleWhere((c) => c.name == name).value, value);
+        expect(cookies.singleWhere((c) => c.name == other).value, 'Ren%E9');
 
-        expect(cookie.value, 'a b=c;d');
-
-        web.document.cookie =
-            '$name=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+        await manager.deleteCookie(name: name, domain: url.host);
+        expect(web.document.cookie, isNot(contains('$name=')));
+        expect(web.document.cookie, contains('$other=Ren%E9'));
       },
     );
+
+    test('deletes browser names that cannot be written by setCookie', () async {
+      final url = Uri.parse(web.window.location.href);
+      final prefix = 'raw_${DateTime.now().microsecondsSinceEpoch}_';
+      for (final suffix in ['中', 'é', 'a@b', 'a b', '\u00a0']) {
+        final name = '$prefix$suffix';
+        final encoded = Uri.encodeComponent(name);
+        addTearDown(() {
+          web.document.cookie = '$name=; max-age=0; path=/';
+          web.document.cookie = '$encoded=; max-age=0; path=/';
+        });
+        web.document.cookie = '$name=raw; path=/';
+        web.document.cookie = '$encoded=encoded; path=/';
+
+        final cookies = await manager.getCookies(url);
+        final stored = cookies.singleWhere((cookie) => cookie.name == name);
+        await expectLater(manager.setCookie(stored), throwsArgumentError);
+        await manager.deleteCookie(name: stored.name, domain: url.host);
+        final remaining = web.document.cookie.split('; ');
+        expect(remaining.where((pair) => pair.startsWith('$name=')), isEmpty);
+        expect(remaining, contains('$encoded=encoded'));
+      }
+    });
+
+    test('rejects invalid values before writing to document.cookie', () async {
+      final name = 'invalid_${DateTime.now().microsecondsSinceEpoch}';
+      await expectLater(
+        manager.setCookie(
+          WebViewCookie(name: name, value: 'a b=c;d', domain: ''),
+        ),
+        throwsArgumentError,
+      );
+      expect(web.document.cookie, isNot(contains('$name=')));
+    });
+
+    test('preserves browser values outside the write syntax', () async {
+      final name = 'raw_${DateTime.now().microsecondsSinceEpoch}';
+      const value = '\u00a0a,b\u00a0';
+      web.document.cookie = '$name=$value; path=/';
+      addTearDown(() => web.document.cookie = '$name=; max-age=0; path=/');
+
+      final cookies = await manager.getCookies(
+        Uri.parse(web.window.location.href),
+      );
+      final stored = cookies.singleWhere((cookie) => cookie.name == name);
+      expect(stored.value, value);
+      await expectLater(manager.setCookie(stored), throwsArgumentError);
+      expect(web.document.cookie, contains('$name=$value'));
+    });
 
     test(
       'rejects invalid cookie names before writing to document.cookie',
@@ -154,7 +209,7 @@ void main() {
       'clears visible cookies and reports whether one was removed',
       () async {
         final String name =
-            'webview_all_clear_${DateTime.now().microsecondsSinceEpoch}';
+            'webview%26clear_${DateTime.now().microsecondsSinceEpoch}';
         await manager.setCookie(
           WebViewCookie(name: name, value: 'value', domain: '', path: '/'),
         );
@@ -174,5 +229,15 @@ void main() {
         );
       },
     );
+
+    test('clears a visible cookie with no name', () async {
+      final marker = 'nameless_${DateTime.now().microsecondsSinceEpoch}';
+      web.document.cookie = '=$marker; path=/';
+      addTearDown(() => web.document.cookie = '=deleted; max-age=0; path=/');
+      expect(web.document.cookie, contains(marker));
+      expect(await manager.clearCookies(), isTrue);
+      expect(web.document.cookie, isNot(contains(marker)));
+      expect(await manager.clearCookies(), isFalse);
+    });
   });
 }

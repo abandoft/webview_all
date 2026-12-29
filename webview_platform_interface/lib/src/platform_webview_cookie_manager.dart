@@ -20,10 +20,11 @@ abstract class PlatformWebViewCookieManager extends PlatformInterface {
   Future<WebViewCookieCapabilities> getCapabilities() async =>
       const WebViewCookieCapabilities();
 
-  /// Deletes a known cookie identity, including its domain and path.
-  /// Values inferred by a URL-only cookie read may not identify the stored path.
-  /// Deletes one known stored identity. Preserve native domain spelling,
-  /// including a leading dot for domain cookies, and the exact path.
+  /// Deletes a cookie by its exact stored name, domain and path.
+  ///
+  /// Preserve the leading dot for domain cookies. A URL-only read may
+  /// not identify the stored domain and path. Existing names can fall
+  /// outside the syntax accepted by [setCookie].
   /// Completion does not confirm that the cookie previously existed.
   Future<bool> deleteCookie({
     required String name,
@@ -82,6 +83,38 @@ abstract class PlatformWebViewCookieManager extends PlatformInterface {
     throw UnimplementedError(
       'setCookie is not implemented on the current platform',
     );
+  }
+
+  // RFC 6265 section 5.2 limits whitespace around cookie fields to SP and HTAB.
+  static final _cookieWhitespace = RegExp(r'^[ \t]+|[ \t]+$');
+
+  /// Parses one Cookie pair or the first field of a Set-Cookie header.
+  /// Only the first equals sign separates the name and value. Percent
+  /// sequences are literal, even when they would be invalid UTF-8 in a URL.
+  @protected
+  ({String name, String value})? parseCookiePair(String field) {
+    final separator = field.indexOf('=');
+    if (separator <= 0) return null;
+    final name = field
+        .substring(0, separator)
+        .replaceAll(_cookieWhitespace, '');
+    if (name.isEmpty) return null;
+    return (
+      name: name,
+      value: field.substring(separator + 1).replaceAll(_cookieWhitespace, ''),
+    );
+  }
+
+  /// Parses a Cookie header from a store that does not report attributes.
+  /// Keep duplicate names in store order and skip individual malformed fields.
+  @protected
+  List<WebViewCookie> parseCookieHeader(String? header, Uri url) {
+    if (header == null || header.isEmpty) return [];
+    return [
+      for (final field in header.split(';'))
+        if (parseCookiePair(field) case final pair?)
+          WebViewCookie(name: pair.name, value: pair.value, domain: url.host),
+    ];
   }
 
   /// Returns a list of existing cookies for the specified domain from all
