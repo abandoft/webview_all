@@ -60,6 +60,7 @@ For detailed usage, API coverage, and platform limits, see the [Documentation](h
 - [GodotHub](https://godothub.com) official client: A much-loved Godot community platform.
 - [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus): An open-source Bilibili client with 20K+ stars.
 - [Flet](https://flet.dev): An open-source framework for building web, desktop, and mobile apps in Python.
+- [PixEz](https://github.com/Notsfsssf/pixez-flutter) desktop client: A third-party Pixiv app with 13K+ stars.
 - [Operit](https://operit.app): An AI agent for all platforms.
 - [Miru](https://github.com/miru-project) new client: A popular video, manga, and novel aggregation app.
 - [SubDock](https://github.com/sub-store-org) desktop client: The official app for running and managing Sub-Store.
