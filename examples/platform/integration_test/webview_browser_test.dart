@@ -14,6 +14,9 @@ void main() {
     tester,
   ) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final name = 'webview%26test_${DateTime.now().microsecondsSinceEpoch}';
+    final serverName = '${name}_server';
+    final requestCookies = Completer<String>();
     final slowStarted = Completer<void>();
     final releaseSlow = Completer<void>();
     final postStarted = Completer<void>();
@@ -31,6 +34,17 @@ void main() {
     unawaited(
       server.forEach((request) async {
         try {
+          if (request.uri.path == '/cookies/check') {
+            if (!requestCookies.isCompleted) {
+              requestCookies.complete(
+                request.headers[HttpHeaders.cookieHeader]?.join('; ') ?? '',
+              );
+            }
+            request.response.headers.add(
+              HttpHeaders.setCookieHeader,
+              '$serverName=Ren%E9; Path=/cookies',
+            );
+          }
           if (request.uri.path == '/slow-post') {
             if (!postStarted.isCompleted) postStarted.complete();
             await releasePost.future;
@@ -185,11 +199,10 @@ void main() {
 
     final cookies = WebViewCookieManager();
     final cookieCaps = await cookies.getCapabilities();
-    final name = 'webview_all_test_${DateTime.now().microsecondsSinceEpoch}';
     final expiry = DateTime.now().toUtc().add(const Duration(days: 1));
     final cookie = WebViewCookie(
       name: name,
-      value: 'native=value',
+      value: 'native=a%2Bb+c==',
       domain: origin.host,
       path: '/cookies',
       expires: expiry,
@@ -197,17 +210,26 @@ void main() {
       isHttpOnly: cookieCaps.setHttpOnly,
       sameSite: WebViewCookieSameSite.lax,
     );
-    addTearDown(
-      () => cookies.deleteCookie(
-        name: name,
-        domain: origin.host,
-        path: '/cookies',
-      ),
-    );
+    for (final key in [name, serverName]) {
+      addTearDown(
+        () => cookies.deleteCookie(
+          name: key,
+          domain: origin.host,
+          path: '/cookies',
+        ),
+      );
+    }
     await cookies.setCookie(cookie);
+    // Check both directions independently of the plugin's own serialization.
+    await load('/cookies/check');
+    final header = await requestCookies.future.timeout(
+      const Duration(seconds: 10),
+    );
+    expect(header.split(RegExp(r';\s*')), contains('$name=${cookie.value}'));
     final visible = await cookies.getCookies(
       domain: origin.resolve('/cookies/check'),
     );
+    expect(visible.singleWhere((c) => c.name == serverName).value, 'Ren%E9');
     final stored = visible.singleWhere((value) => value.name == name);
     expect(stored.value, cookie.value);
     if (cookieCaps.readableAttributes.contains(WebViewCookieAttribute.secure)) {
