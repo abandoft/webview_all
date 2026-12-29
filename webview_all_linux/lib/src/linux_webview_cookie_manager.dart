@@ -28,19 +28,20 @@ class LinuxWebViewCookieManager extends PlatformWebViewCookieManager {
     required String domain,
     String path = '/',
   }) async {
-    WebViewCookie(name: name, value: '', domain: domain, path: path).validate();
+    final cookie = WebViewCookie(
+      name: name,
+      value: '',
+      domain: domain,
+      path: path,
+    );
+    cookie.validateForDeletion();
     await LinuxWebViewController.rootChannel
         .invokeMethod<void>('deleteCookie', {
           if (_viewId != null) 'webViewId': _viewId,
           'name': name,
           'domain': domain,
           'path': path,
-          'url': WebViewCookie(
-            name: name,
-            value: '',
-            domain: domain,
-            path: path,
-          ).url.toString(),
+          'url': cookie.url.toString(),
         });
     return true;
   }

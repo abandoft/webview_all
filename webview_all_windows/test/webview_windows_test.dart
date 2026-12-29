@@ -1955,6 +1955,80 @@ void main() {
     },
   );
 
+  test('Windows and generic setters send the same literal cookie', () async {
+    final manager = WindowsWebViewCookieManager(
+      const PlatformWebViewCookieManagerCreationParams(),
+    );
+    final writes = <WindowsCookieData>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final channel = _hostApiChannel('setCookie');
+    messenger.setMockMessageHandler(channel, (message) async {
+      writes.add(_decodePigeonArgs(message)[1]! as WindowsCookieData);
+      return _encodePigeonSuccess();
+    });
+    addTearDown(() => messenger.setMockMessageHandler(channel, null));
+
+    const cookie = WebViewCookie(
+      name: 'id%26x',
+      value: 'a%2Bb+Ren%E9==',
+      domain: 'example.test',
+      isSecure: true,
+      sameSite: WebViewCookieSameSite.lax,
+    );
+    await manager.setCookie(cookie);
+    await manager.setWindowsCookie(
+      WindowsWebViewCookie(
+        name: cookie.name,
+        value: cookie.value,
+        domain: cookie.domain,
+        path: cookie.path,
+        isSecure: true,
+        sameSite: WindowsWebViewCookieSameSite.lax,
+      ),
+    );
+    expect(writes, hasLength(2));
+    for (final write in writes) {
+      expect(write.name, cookie.name);
+      expect(write.value, cookie.value);
+      expect(write.isSecure, isTrue);
+      expect(write.sameSite, WindowsWebViewCookieSameSite.lax.index);
+    }
+  });
+
+  test(
+    'deletes the exact stored name, domain and path through WebView2',
+    () async {
+      final manager = WindowsWebViewCookieManager(
+        const PlatformWebViewCookieManagerCreationParams(),
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final deletion = _hostApiChannel('deleteCookiesWithNameDomainAndPath');
+      final read = _hostApiChannel('getCookies');
+      final calls = <List<Object?>>[];
+      messenger.setMockMessageHandler(deletion, (message) async {
+        calls.add(_decodePigeonArgs(message).sublist(1));
+        return _encodePigeonSuccess();
+      });
+      messenger.setMockMessageHandler(
+        read,
+        (_) async =>
+            WindowsWebViewHostApi.pigeonChannelCodec.encodeMessage([[]]),
+      );
+      addTearDown(() {
+        messenger.setMockMessageHandler(deletion, null);
+        messenger.setMockMessageHandler(read, null);
+      });
+      await manager.deleteCookie(
+        name: 'id_中',
+        domain: '.example.test',
+        path: '/account',
+      );
+      expect(calls.single, ['id_中', '.example.test', '/account']);
+    },
+  );
+
   test('rejects invalid generic cookies before native cookie calls', () async {
     final WindowsWebViewCookieManager cookieManager =
         WindowsWebViewCookieManager(
@@ -1962,6 +2036,7 @@ void main() {
         );
 
     const List<WebViewCookie> invalidCookies = <WebViewCookie>[
+      WebViewCookie(name: 'id', value: 'bad;value', domain: 'example.com'),
       WebViewCookie(name: 'bad name', value: 'value', domain: '', path: '/'),
       WebViewCookie(
         name: 'session',
@@ -1998,6 +2073,12 @@ void main() {
         );
 
     const List<WindowsWebViewCookie> invalidCookies = <WindowsWebViewCookie>[
+      WindowsWebViewCookie(
+        name: 'id',
+        value: 'bad;value',
+        domain: 'example.com',
+        path: '/',
+      ),
       WindowsWebViewCookie(
         name: 'bad name',
         value: 'value',

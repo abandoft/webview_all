@@ -42,7 +42,12 @@ class WebKitWebViewCookieManager extends PlatformWebViewCookieManager {
     required String domain,
     String path = '/',
   }) async {
-    WebViewCookie(name: name, value: '', domain: domain, path: path).validate();
+    WebViewCookie(
+      name: name,
+      value: '',
+      domain: domain,
+      path: path,
+    ).validateForDeletion();
     final store = (await _store).httpCookieStore;
     for (final cookie in await store.getAllCookies()) {
       final props = await cookie.getProperties();

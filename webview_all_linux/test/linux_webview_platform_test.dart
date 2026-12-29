@@ -1546,6 +1546,27 @@ void main() {
     );
   });
 
+  test('deletes only the requested native cookie identity', () async {
+    final calls = <MethodCall>[];
+    _mockLinuxWebViewCreation(onRootCall: calls.add);
+    final manager = LinuxWebViewCookieManager(
+      const LinuxWebViewCookieManagerCreationParams(webViewId: 7),
+    );
+    await manager.deleteCookie(
+      name: 'id_中',
+      domain: '.example.test',
+      path: '/account',
+    );
+    expect(calls.single.method, 'deleteCookie');
+    expect(calls.single.arguments, {
+      'webViewId': 7,
+      'name': 'id_中',
+      'domain': '.example.test',
+      'path': '/account',
+      'url': 'https://example.test/account',
+    });
+  });
+
   test('rejects invalid cookies before root channel setCookie', () async {
     final List<MethodCall> rootCalls = <MethodCall>[];
     _mockLinuxWebViewCreation(onRootCall: rootCalls.add);

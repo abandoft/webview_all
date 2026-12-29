@@ -12,6 +12,17 @@ import 'package:webview_all_wkwebview/webview_all_wkwebview.dart';
 
 import 'webkit_webview_cookie_manager_test.mocks.dart';
 
+class _CookieStore extends Fake implements WKHTTPCookieStore {
+  final cookies = <HTTPCookie>[];
+  final deleted = <HTTPCookie>[];
+
+  @override
+  Future<List<HTTPCookie>> getAllCookies() async => cookies;
+
+  @override
+  Future<void> deleteCookie(HTTPCookie cookie) async => deleted.add(cookie);
+}
+
 @GenerateMocks(<Type>[WKWebsiteDataStore, WKHTTPCookieStore, HTTPCookie])
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -105,6 +116,44 @@ void main() {
         throwsArgumentError,
       );
     });
+
+    test(
+      'deletes only the matching stored cookie, including its scope',
+      () async {
+        final dataStore = MockWKWebsiteDataStore();
+        final store = _CookieStore();
+        when(dataStore.httpCookieStore).thenReturn(store);
+        PigeonOverrides.wKWebsiteDataStore_defaultDataStore = dataStore;
+        final manager = WebKitWebViewCookieManager(
+          WebKitWebViewCookieManagerCreationParams(),
+        );
+        HTTPCookie stored(String name, String domain, String path) {
+          final cookie = MockHTTPCookie();
+          when(cookie.getProperties()).thenAnswer(
+            (_) async => {
+              HttpCookiePropertyKey.name: name,
+              HttpCookiePropertyKey.domain: domain,
+              HttpCookiePropertyKey.path: path,
+            },
+          );
+          return cookie;
+        }
+
+        final target = stored('id_中', '.example.test', '/account');
+        store.cookies.addAll([
+          target,
+          stored('id_%E4%B8%AD', '.example.test', '/account'),
+          stored('id_中', 'example.test', '/account'),
+          stored('id_中', '.example.test', '/'),
+        ]);
+        await manager.deleteCookie(
+          name: 'id_中',
+          domain: '.example.test',
+          path: '/account',
+        );
+        expect(store.deleted, [target]);
+      },
+    );
 
     test('getAllCookies returns cookies correctly', () async {
       final mockWKWebsiteDataStore = MockWKWebsiteDataStore();

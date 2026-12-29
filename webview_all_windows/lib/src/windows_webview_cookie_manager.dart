@@ -44,7 +44,12 @@ class WindowsWebViewCookieManager extends PlatformWebViewCookieManager {
     required String domain,
     String path = '/',
   }) async {
-    WebViewCookie(name: name, value: '', domain: domain, path: path).validate();
+    WebViewCookie(
+      name: name,
+      value: '',
+      domain: domain,
+      path: path,
+    ).validateForDeletion();
     await deleteCookiesWithNameDomainAndPath(
       name: name,
       domain: domain,
@@ -151,14 +156,12 @@ class WindowsWebViewCookieManager extends PlatformWebViewCookieManager {
   @override
   Future<void> setCookie(WebViewCookie cookie) async {
     cookie.validate();
-    _validateCookieFields(
-      name: cookie.name,
-      domain: cookie.domain,
-      path: cookie.path,
-    );
+    if (!_isValidPath(cookie.path)) {
+      throw ArgumentError.value(cookie.path, 'cookie.path');
+    }
 
-    await setWindowsCookie(
-      WindowsWebViewCookie(
+    await _withController(
+      (controller) => controller.setCookie(
         name: cookie.name,
         value: cookie.value,
         domain: cookie.domain,
@@ -166,9 +169,7 @@ class WindowsWebViewCookieManager extends PlatformWebViewCookieManager {
         expires: cookie.expires,
         isSecure: cookie.isSecure,
         isHttpOnly: cookie.isHttpOnly,
-        sameSite: cookie.sameSite == null
-            ? null
-            : WindowsWebViewCookieSameSite.values[cookie.sameSite!.index],
+        sameSite: cookie.sameSite?.index,
       ),
     );
   }
@@ -196,26 +197,20 @@ class WindowsWebViewCookieManager extends PlatformWebViewCookieManager {
   }
 
   /// Sets a full Windows WebView2 cookie.
-  Future<void> setWindowsCookie(WindowsWebViewCookie cookie) async {
-    _validateCookieFields(
+  Future<void> setWindowsCookie(WindowsWebViewCookie cookie) => setCookie(
+    WebViewCookie(
       name: cookie.name,
+      value: cookie.value,
       domain: cookie.domain,
       path: cookie.path,
-    );
-
-    await _withController(
-      (controller) => controller.setCookie(
-        name: cookie.name,
-        value: cookie.value,
-        domain: cookie.domain,
-        path: cookie.path,
-        expires: cookie.expires,
-        isHttpOnly: cookie.isHttpOnly,
-        isSecure: cookie.isSecure,
-        sameSite: cookie.sameSite?.index,
-      ),
-    );
-  }
+      expires: cookie.expires,
+      isHttpOnly: cookie.isHttpOnly,
+      isSecure: cookie.isSecure,
+      sameSite: cookie.sameSite == null
+          ? null
+          : WebViewCookieSameSite.values[cookie.sameSite!.index],
+    ),
+  );
 
   /// Returns full Windows WebView2 cookies visible for [url].
   Future<List<WindowsWebViewCookie>> getWindowsCookies(Uri url) =>
@@ -247,57 +242,6 @@ class WindowsWebViewCookieManager extends PlatformWebViewCookieManager {
     // Wait for the native cookie queue, without restarting its browser.
     await controller.getCookies('');
   });
-
-  void _validateCookieFields({
-    required String name,
-    required String domain,
-    required String path,
-  }) {
-    _validateCookieName(name);
-    _validateCookieAttribute('domain', domain);
-    _validateCookieAttribute('path', path);
-
-    if (path.isNotEmpty && !path.startsWith('/')) {
-      throw ArgumentError.value(
-        path,
-        'cookie.path',
-        'Cookie path must start with "/".',
-      );
-    }
-    if (!_isValidPath(path)) {
-      throw ArgumentError(
-        'The path property for the provided cookie was not given a legal value.',
-      );
-    }
-  }
-
-  void _validateCookieName(String name) {
-    if (name.isEmpty) {
-      throw ArgumentError.value(name, 'cookie.name', 'Cookie name is empty.');
-    }
-
-    if (RegExp(r'[\x00-\x20\x7F()<>@,;:\\"/\[\]?={}]+').hasMatch(name)) {
-      throw ArgumentError.value(
-        name,
-        'cookie.name',
-        'Cookie name contains characters rejected by browsers.',
-      );
-    }
-  }
-
-  void _validateCookieAttribute(String field, String value) {
-    if (value.isEmpty) {
-      return;
-    }
-
-    if (RegExp(r'[\x00-\x1F\x7F;]').hasMatch(value)) {
-      throw ArgumentError.value(
-        value,
-        'cookie.$field',
-        'Cookie $field contains characters rejected by browsers.',
-      );
-    }
-  }
 
   bool _isValidPath(String path) {
     // Permitted ranges based on RFC6265bis section 4.1.1.
