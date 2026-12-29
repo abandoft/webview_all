@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Match the example runner's initial window size. A smaller kiosk output can
+# leave the window offset after its first resize, shifting capture and input.
+width=1280
+height=720
+
 # Nest Weston in Xvfb to capture the composited output and inject pointer input.
 if [[ ${1:-} != --inside-xvfb ]]; then
-  exec xvfb-run -a -s '-screen 0 800x600x24' dbus-run-session -- \
+  exec xvfb-run -a -s "-screen 0 ${width}x${height}x24" dbus-run-session -- \
     bash "$0" --inside-xvfb
 fi
 
@@ -11,7 +16,7 @@ runtime_dir=$(mktemp -d)
 export XDG_RUNTIME_DIR="$runtime_dir" WAYLAND_DISPLAY=webview-all-test
 WAYLAND_DEBUG=server weston --backend=x11-backend.so \
   --shell=kiosk-shell.so --renderer=pixman \
-  --width=800 --height=600 --no-config --idle-time=0 \
+  --width="$width" --height="$height" --no-config --idle-time=0 \
   --socket="$WAYLAND_DISPLAY" >"$runtime_dir/weston.log" 2>&1 &
 weston_pid=$!
 

@@ -82,11 +82,11 @@ html, body { margin: 0; height: 100%; background: #f00; }
         webViewPixel,
         controller: controller,
       );
-      await _clickCenter();
+      await _clickCenter(tester);
       await _expectCompositedPixel(tester, flutterPixel);
-      await _clickCenter();
+      await _clickCenter(tester);
       await _expectCompositedPixel(tester, webViewPixel);
-      await _clickCenter();
+      await _clickCenter(tester);
       await _expectCompositedPixel(tester, flutterPixel);
     },
     skip:
@@ -95,11 +95,16 @@ html, body { margin: 0; height: 100%; background: #f00; }
   );
 }
 
-Future<void> _clickCenter() async {
+// The kiosk window fills the output. X11 input and capture use physical pixels.
+ui.Offset _screenCenter(WidgetTester tester) =>
+    tester.view.physicalSize.center(ui.Offset.zero);
+
+Future<void> _clickCenter(WidgetTester tester) async {
+  final center = _screenCenter(tester);
   final result = await Process.run('xdotool', [
     'mousemove',
-    '400',
-    '300',
+    '${center.dx.round()}',
+    '${center.dy.round()}',
     'click',
     '1',
   ]).timeout(const Duration(seconds: 5));
@@ -115,13 +120,13 @@ Future<void> _expectCompositedPixel(
   late List<int> pixel;
   do {
     await tester.pump(const Duration(milliseconds: 100));
-    // Sample inside the WebView, away from the pointer, on Weston's 800x600
-    // output in Xvfb. The compositor capture includes the native subsurfaces.
+    // Sample inside the WebView but away from the pointer on the Xvfb output.
+    final center = _screenCenter(tester);
     final result = await Process.run('import', [
       '-window',
       'root',
       '-crop',
-      '1x1+450+300',
+      '1x1+${center.dx.round() + 50}+${center.dy.round()}',
       '+repage',
       '-depth',
       '8',
