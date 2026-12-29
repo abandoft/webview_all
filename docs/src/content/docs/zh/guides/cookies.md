@@ -33,7 +33,24 @@ final hadCookies = await cookies.clearCookies();
 | `getCapabilities` | 查询属性读取和删除能力。 |
 | `deleteCookie` | 按 name/domain/path 删除 Cookie。 |
 
-cookie 名称、domain 和 path 会做基本校验。非空 path 必须以 `/` 开头。
+## Cookie 名称和值
+
+插件保留浏览器存储的名称和值。读取 `enc=a%2Bb` 得到的是 `a%2Bb`，写回时也会保留原有的 `%`。
+`Ren%E9` 和 `abc==` 等值同样按原文读写。
+
+调用 `deleteCookie` 时请使用实际存储的名称，保留其中的百分号转义。
+即使 `setCookie` 不接受 `id_中` 或 `a@b` 这样的名称，也可以按原名删除已有的 Cookie。
+删除时名称不能为空，不能包含控制字符、`;` 或 `=`，首尾不能有空格。
+
+写入须符合 [RFC 6265 第 4.1.1 节](https://www.rfc-editor.org/rfc/rfc6265#section-4.1.1)。
+名称必须是非空 HTTP token。值可以为空，也可以用一对双引号包裹。值的内容仅允许可打印的 ASCII 字符，
+其中不能包含空白、双引号、逗号、分号或反斜杠。输入不合法时会抛出 `ArgumentError`。非空 path 必须以 `/` 开头。
+
+从 1.5.6 或更早版本升级时，请检查 Android、OHOS 和 Web 上依赖自动 URL 编解码的代码。
+若直接调用 `WebViewCookie.toSetCookieHeader`，请移除已失效的 `encodeName` 参数。
+
+自行构造数据时，按站点约定编码。符合上述写入规则的名称和值可以直接复制，无需再次编码。
+浏览器也可能接受包含空格、逗号或中文的值。`getCookies` 会保留原文，直接写回这些值会抛出 `ArgumentError`。
 
 ## 清理全部网站数据
 
@@ -70,7 +87,7 @@ Windows 和 Linux 的自定义目录应在首次创建 WebView、操作 Cookie �
 
 | 平台 | 存储 | 说明 |
 | --- | --- | --- |
-| Android | Android WebView `CookieManager` | 保留编码 name/value 和值中的 `=`，支持第三方 cookie 策略。 |
+| Android | Android WebView `CookieManager` | 支持第三方 Cookie 策略，系统 WebView 支持 `GET_COOKIE_INFO` 时可读取属性。 |
 | iOS/macOS | `WKWebsiteDataStore.defaultDataStore` | 按域名、路径、协议和过期时间过滤。 |
 | Windows | WebView2 cookie manager | 支持通用属性及原有平台扩展。 |
 | Linux | WebKitGTK cookie bridge | 支持常用属性及定向删除。 |

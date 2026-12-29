@@ -27,9 +27,35 @@ final hadCookies = await cookies.clearCookies();
 | --- | --- |
 | `setCookie(WebViewCookie cookie)` | Sets a cookie with optional expiry, security, and SameSite attributes. |
 | `getCookies({required Uri domain})` | Returns cookies visible for the provided URL. |
+| `deleteCookie(name: ..., domain: ..., path: ...)` | Deletes one cookie by its stored name, domain and path. |
 | `clearCookies()` | Removes cookies and returns whether cookies were present when the platform can report it. |
 
-Cookie validation rejects empty names, browser-rejected characters, and invalid paths. A non-empty path must start with `/`.
+## Cookie names and values
+
+The plugin preserves names and values as the browser stores them. Reading
+`enc=a%2Bb` returns `a%2Bb`. Writing that value back preserves the literal
+`%`. Values such as `Ren%E9` and `abc==` also round-trip unchanged.
+
+Pass the exact stored name to `deleteCookie`, including any percent escapes.
+You can delete existing cookies named `id_中` or `a@b` even though `setCookie`
+rejects those names. Names for deletion must be non-empty and cannot contain
+control characters, `;`, `=` or leading or trailing spaces.
+
+Writes must follow [RFC 6265 section 4.1.1](https://www.rfc-editor.org/rfc/rfc6265#section-4.1.1).
+Names must be non-empty HTTP tokens. Values may be empty or surrounded by
+double quotes. Inside the value, use printable ASCII excluding whitespace,
+double quotes, commas, semicolons and backslashes. Invalid input throws
+`ArgumentError`. A non-empty path must start with `/`.
+
+When upgrading from 1.5.6 or earlier, check any code that relied on automatic
+URL encoding or decoding on Android, OHOS or Web. Remove the unused
+`encodeName` argument from calls to `WebViewCookie.toSetCookieHeader`.
+
+Apply the site's encoding only to data you create.
+Copy names and values that meet the write rules above
+without re-encoding them. Browsers may also accept values with spaces, commas
+or non-ASCII characters. `getCookies` preserves those values, but writing them
+back throws `ArgumentError`.
 
 ## Clear All Website Data
 
@@ -73,7 +99,7 @@ capture or a Flutter texture; Linux does not create a WebView for cleanup.
 
 | Platform | Storage | Notes |
 | --- | --- | --- |
-| Android | Android WebView `CookieManager`. | Preserves encoded names/values and values containing `=`; supports third-party cookie policy. |
+| Android | Android WebView `CookieManager`. | Supports third-party cookie policy and reads attributes when the provider supports `GET_COOKIE_INFO`. |
 | iOS/macOS | `WKWebsiteDataStore.defaultDataStore`. | Filters reads by domain, path, scheme, and expiry. |
 | Windows | WebView2 cookie manager. | Supports common attributes and existing Windows extensions. |
 | Linux | WebKitGTK cookie manager bridge. | Supports common attributes and individual deletion. |

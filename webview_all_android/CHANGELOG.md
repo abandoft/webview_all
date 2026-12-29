@@ -1,3 +1,11 @@
+## 1.5.7
+
+* Fix a bug that prevented clearing nameless cookies on Web.
+* Support deleting existing cookies with Chinese characters or `@` in their names.
+* Stop automatically encoding cookies on write. Invalid names or values now throw `ArgumentError`.
+* Deprecate the `encodeName` parameter of `WebViewCookie.toSetCookieHeader`.
+* Fix incorrect decoding of cookies containing `%` on Android, OHOS and Web.
+
 ## 1.5.6
 
 * Set a stable origin so local pages can reuse saved data when reopened.

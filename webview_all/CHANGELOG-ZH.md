@@ -1,3 +1,11 @@
+## 1.5.7
+
+* 修复 Web 端无法清除无名称 Cookie 的问题。
+* 支持删除名称含中文、`@` 等字符的已有 Cookie。
+* 写入 Cookie 不再自动编码，名称或值无效时会抛出 `ArgumentError`。
+* `WebViewCookie.toSetCookieHeader` 的 `encodeName` 参数已弃用。
+* 修复 Android、OHOS 和 Web 上含 `%` 的 Cookie 可能被错误解码的问题。
+
 ## 1.5.6
 
 * 本地网页可设置固定来源，方便重新打开时读取已保存的数据。

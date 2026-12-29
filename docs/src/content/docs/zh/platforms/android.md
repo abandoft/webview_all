@@ -83,7 +83,7 @@ await (controller.platform as AndroidWebViewController)
 System WebView 支持 `GET_COOKIE_INFO` 时，`getCookies` 返回原生 domain/path、
 过期时间及安全属性，缺失的 SameSite 保留为未知。旧版内核只返回名称和值，
 domain/path 使用请求 URL 的 host 和 `/` 作为兼容占位；删除时不能用占位值推测实际身份。
-值中的 `=` 会保留，非法百分号编码按原文返回。
+读写时原样保留名称和值中的百分号转义，以及值中的所有 `=`。
 
 Android native 代码可通过 `WebViewFlutterAndroidExternalApi` 的
 `FlutterPluginBinding` 入口获取插件持有的 `WebView`；旧

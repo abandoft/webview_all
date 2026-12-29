@@ -141,7 +141,8 @@ When System WebView supports `GET_COOKIE_INFO`, `getCookies` returns native
 domain/path, expiry and security attributes; omitted SameSite remains unknown.
 Older providers return names and values only, with the requested host and `/`
 as compatibility placeholders. Do not use those placeholders to infer an identity
-for deletion. Values retain `=`, and malformed percent escapes remain literal.
+for deletion. Names and values keep their original percent escapes on reads
+and writes. Values also retain every `=` after the first separator.
 
 Native Android clients can retrieve a plugin-owned `WebView` from either a
 `FlutterPluginBinding` or the deprecated `FlutterEngine` overload of
